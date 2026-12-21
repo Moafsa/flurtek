@@ -37,7 +37,7 @@ export type AiConfigView = {
   keyError: string | null;
 };
 
-const MODEL_RE = /^[a-z0-9][a-z0-9._-]*\/[a-z0-9][a-z0-9._:-]*$/i;
+const MODEL_RE = /^~?[a-z0-9][a-z0-9._-]*\/[a-z0-9][a-z0-9._:-]*$/i;
 
 function need(actor: Actor) {
   if (!can(actor.role, "agent:configure")) throw new ServiceError("SEM_PERMISSAO", "Seu papel não tem permissão para esta ação.");

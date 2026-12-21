@@ -50,6 +50,11 @@ describe("salvar a configuração", () => {
     expect(await db.setting.count({ where: { key: AI_CONFIG_KEY } })).toBe(0);
   });
 
+  it("aceita os aliases com ~ do catálogo da OpenRouter, como ~anthropic/claude-sonnet-latest", async () => {
+    await saveAiConfig(admin, { ...ok(), model: "~anthropic/claude-sonnet-latest", ownerModel: "~z-ai/glm-latest:free" });
+    expect(await getAiConfig({})).toMatchObject({ model: "~anthropic/claude-sonnet-latest", ownerModel: "~z-ai/glm-latest:free" });
+  });
+
   it("guarda a chave criptografada: nem o banco, nem a tela, nem a auditoria têm a chave em claro", async () => {
     await saveAiConfig(admin, { ...ok(), model: "google/gemini-2.5-pro" });
     const raw = JSON.stringify((await db.setting.findUniqueOrThrow({ where: { key: AI_CONFIG_KEY } })).value);
