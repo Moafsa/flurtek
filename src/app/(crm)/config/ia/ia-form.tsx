@@ -1,7 +1,7 @@
 "use client";
 
-import { useActionState, useState, useTransition } from "react";
-import { removeIaKeyAction, saveIaAction, testIaAction, type IaState, type IaTestState } from "./actions";
+import { useActionState, useEffect, useState, useTransition } from "react";
+import { listOpenRouterModelsAction, removeIaKeyAction, saveIaAction, testIaAction, type IaModel, type IaState, type IaTestState } from "./actions";
 
 const field = "min-h-11 rounded-lg border border-line bg-white px-3 text-sm font-normal";
 const hint = "text-xs font-normal text-muted";
@@ -24,6 +24,21 @@ export function IaForm({ v }: { v: IaView }) {
   const [testing, startTest] = useTransition();
   const [removing, startRemove] = useTransition();
   const usesOpenRouter = provider === "auto" || provider === "openrouter";
+  const [models, setModels] = useState<IaModel[]>([]);
+  const [modelsError, setModelsError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!usesOpenRouter || models.length > 0) return;
+    let cancelled = false;
+    listOpenRouterModelsAction().then((r) => {
+      if (cancelled) return;
+      if (r.models) setModels(r.models);
+      else setModelsError(r.error ?? null);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [usesOpenRouter, models.length]);
 
   return (
     <div className="grid gap-6">
@@ -50,14 +65,24 @@ export function IaForm({ v }: { v: IaView }) {
             </label>
             <label className="grid gap-1.5 text-sm font-semibold">
               Modelo do atendimento
-              <input name="model" defaultValue={v.model} placeholder={v.defaults.model} maxLength={100} className={field} />
+              <input name="model" list="openrouter-models" defaultValue={v.model} placeholder={v.defaults.model} maxLength={100} autoComplete="off" className={field} />
               <span className={hint}>Chat do site e WhatsApp. Vazio usa o padrão.</span>
             </label>
             <label className="grid gap-1.5 text-sm font-semibold">
               Modelo das ordens do dono
-              <input name="ownerModel" defaultValue={v.ownerModel} placeholder={v.defaults.ownerModel} maxLength={100} className={field} />
+              <input name="ownerModel" list="openrouter-models" defaultValue={v.ownerModel} placeholder={v.defaults.ownerModel} maxLength={100} autoComplete="off" className={field} />
               <span className={hint}>Interpreta o que o dono pede. Pode ser um modelo menor e mais barato.</span>
             </label>
+            <datalist id="openrouter-models">
+              {models.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.name}
+                </option>
+              ))}
+            </datalist>
+            <p className={`${hint} sm:col-span-2`}>
+              {models.length > 0 ? `${models.length} modelos da OpenRouter disponíveis: comece a digitar para filtrar.` : modelsError ?? "Carregando modelos da OpenRouter…"}
+            </p>
             <label className="grid gap-1.5 text-sm font-semibold sm:col-span-2">
               Privacidade das conversas
               <select name="dataCollection" defaultValue={v.dataCollection} className={field}>
