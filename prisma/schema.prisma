@@ -527,3 +527,34 @@ model FiscalDoc {
   @@index([orderId])
   @@index([status])
 }
+
+// Fila de prospecção ativa: empresas achadas por planilha ou Google Maps, ainda sem contato.
+// O ciclo diário do agente pega algumas por dia, cria o lead e propõe o primeiro contato por modelo.
+enum ProspectStatus {
+  PENDENTE
+  CONTATADO
+  DESCARTADO
+}
+
+model Prospect {
+  id            String         @id @default(cuid())
+  source        String
+  name          String
+  cnpj          String?
+  phone         String?
+  phoneKey      String?
+  contactName   String?
+  email         String?
+  segment       String?
+  city          String?
+  uf            String?
+  website       String?
+  status        ProspectStatus @default(PENDENTE)
+  discardReason String?
+  leadId        String?
+  processedAt   DateTime?
+  createdAt     DateTime       @default(now())
+
+  @@index([status, createdAt])
+  @@index([phoneKey])
+}

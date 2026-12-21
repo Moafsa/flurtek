@@ -22,6 +22,8 @@ Usuários de teste (senha em `SEED_PASSWORD` no `.env`, só para desenvolvimento
 - **Formulários:** `POST /api/public/leads` (cabeçalhos `Origin` permitido e `x-site-key`). O script `prototipo/crm-forms.js` do site chama esse endereço. Variáveis: `INTAKE_SITE_KEY`, `INTAKE_ALLOWED_ORIGINS`.
 - **Webhook de entrada:** `POST /api/webhooks/conextbot?token=<CONEXTBOT_WEBHOOK_TOKEN>`. Tudo que chega é gravado bruto em `WebhookEvent`.
 - **Envio:** serviço `worker` (`docker compose logs -f worker`) envia o que já foi decidido por uma pessoa. `CHANNEL_MODE=mock` só simula; `CHANNEL_MODE=live` com `CONEXTBOT_API_KEY` envia de verdade.
+- **Modelos (templates) da Meta:** fora da janela de 24 h só vai modelo aprovado. O catálogo está em `src/server/channels/templates.ts` (mesmos textos cadastrados no ConextBot, `POST /api/v1/templates`). Modelo `PENDING` faz a ação esperar; `REJECTED` ou sem cadastro faz falhar com motivo.
+- **Prospecção ativa:** painel Config > Prospecção. Planilha CSV ou Google Maps (`GOOGLE_PLACES_API_KEY`) alimentam a fila; o worker propõe até o teto diário (padrão 10), em dia útil das 9h às 17h, o primeiro contato com `prospeccao_primeiro_contato`, sempre para aprovação em Agente IA. "PAUSAR MENSAGENS FRIAS" (dono) desliga.
 - **Trocou o `.env`?** `docker compose up -d --force-recreate app worker` (o `restart` não relê o arquivo).
 - **Rodar os testes:** pare o worker antes (`docker compose stop worker`), porque os testes usam o banco de desenvolvimento e o worker trataria os dados de teste. Depois `docker compose start worker`. Os arquivos de teste rodam um por vez.
 

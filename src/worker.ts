@@ -8,6 +8,8 @@ import { runExecutor } from "@/server/channels/executor";
 import { getChannel } from "@/server/channels";
 import { markOverdue } from "@/server/finance/service";
 import { runDunning } from "@/server/finance/dunning";
+import { runProspecting } from "@/server/prospecting/cycle";
+import { isAgentEnabled } from "@/server/settings";
 
 const EVERY_MS = Number(process.env.EXECUTOR_INTERVAL_MS ?? 5000);
 let busy = false;
@@ -21,6 +23,10 @@ async function tick() {
     if (llm.changed) console.log(`[ia] cérebro do agente: ${llm.brain}`);
     const a = await runAgentCycle();
     if (Object.values(a).some((v) => typeof v === "number" && v > 0)) console.log("[agente]", JSON.stringify(a));
+    if (await isAgentEnabled()) {
+      const pr = await runProspecting();
+      if (pr.proposed || pr.discarded) console.log("[prospecção]", JSON.stringify(pr));
+    }
     const o = await processOwnerConversations();
     const d = await runDailySummary();
     if (o || d) console.log("[gabinete]", JSON.stringify({ respostas: o, resumos: d }));

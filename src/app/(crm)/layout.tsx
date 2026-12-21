@@ -33,7 +33,7 @@ export default async function CrmLayout({ children }: { children: React.ReactNod
     ...(can(user.role, "report:read") ? [{ href: "/relatorios", label: "Relatórios" }] : []),
     ...(can(user.role, "user:manage") ? [{ href: "/config/usuarios", label: "Usuários" }, { href: "/config/numeros", label: "Números autorizados" }] : []),
     ...(can(user.role, "finance:admin") ? [{ href: "/config/fiscal", label: "Configuração fiscal" }] : []),
-    ...(can(user.role, "agent:configure") ? [{ href: "/config/ia", label: "Inteligência artificial" }] : []),
+    ...(can(user.role, "agent:configure") ? [{ href: "/config/ia", label: "Inteligência artificial" }, { href: "/config/prospeccao", label: "Prospecção" }] : []),
   ];
 
   const canToggle = can(user.role, "agent:configure");
