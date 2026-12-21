@@ -4,6 +4,7 @@ import { createHmac } from "node:crypto";
 import { db } from "@/lib/db";
 import { ConextBotAdapter, pickMessageId } from "@/server/channels/conextbot";
 import { MockAdapter } from "@/server/channels";
+import { renderTemplate } from "@/server/channels/templates";
 import { parseWebhook } from "@/server/channels/inbound";
 import { validSignature } from "@/server/channels/signature";
 import { ChannelError, insideWindow, isOptOut } from "@/server/channels/types";
@@ -127,6 +128,33 @@ describe("adaptador do ConextBot", () => {
   it("a chave nunca aparece na mensagem de erro", async () => {
     const a = new ConextBotAdapter("https://x", "cxk_segredo_123", async () => new Response("{}", { status: 400 }));
     await expect(a.sendText({ to: "1", body: "x" })).rejects.not.toMatchObject({ message: expect.stringContaining("cxk_segredo_123") });
+  });
+
+  it("modelo: monta o pedido com as variáveis em ordem, limpa quebras de linha e omite components sem variável", async () => {
+    const bodies: unknown[] = [];
+    const a = new ConextBotAdapter("https://app.conext.click", "cxk_teste", async (_url, init) => {
+      bodies.push(JSON.parse(init!.body as string));
+      return new Response(JSON.stringify({ success: true, messages: [{ id: "wamid.T" }] }), { status: 200 });
+    });
+    const r = await a.sendTemplate({ to: "5554991268955", name: "primeiro_contato_site", params: ["Maria\n  Silva"] });
+    expect(r.externalId).toBe("wamid.T");
+    expect(bodies[0]).toEqual({ to: "5554991268955", type: "template", template: { name: "primeiro_contato_site", language: { code: "pt_BR" }, components: [{ type: "body", parameters: [{ type: "text", text: "Maria Silva" }] }] } });
+    await a.sendTemplate({ to: "5554991268955", name: "followup_cotacao_1", params: [] });
+    expect(bodies[1]).toEqual({ to: "5554991268955", type: "template", template: { name: "followup_cotacao_1", language: { code: "pt_BR" } } });
+  });
+
+  it("lista a situação dos modelos e guarda por alguns minutos", async () => {
+    let calls = 0;
+    const a = new ConextBotAdapter("https://app.conext.click", "cxk_teste", async (url) => {
+      calls++;
+      expect(url).toBe("https://app.conext.click/api/v1/templates");
+      return new Response(JSON.stringify({ templates: [{ name: "a", status: "approved", language: "pt_BR" }, { name: "b", status: "PENDING", language: "pt_BR" }, { name: "c", status: "APPROVED", language: "en_US" }] }), { status: 200 });
+    });
+    expect(await a.templateStatuses()).toEqual({ a: "APPROVED", b: "PENDING" });
+    await a.templateStatuses();
+    expect(calls).toBe(1);
+    const down = new ConextBotAdapter("https://x", "k", async () => new Response("{}", { status: 503 }));
+    await expect(down.templateStatuses()).rejects.toMatchObject({ retryable: true });
   });
 });
 
@@ -339,5 +367,98 @@ describe("executor de envios", () => {
     await runExecutor({ channel: ch });
     expect(ch.sent).toHaveLength(0);
     expect((await db.agentAction.findUniqueOrThrow({ where: { id: a.id } })).error).toContain("sem_canal");
+  });
+  describe("modelos fora da janela de 24 h", () => {
+    const OLD = () => new Date(Date.now() - 30 * 3_600_000);
+    const newTemplateApproved = async (name: string, params: string[], draft?: string) => {
+      const a = await db.agentAction.create({
+        data: { leadId, conversationId: convId, tool: "agente_operacao", kind: "follow_up", draft: draft ?? renderTemplate(name as never, params), confidence: 90, output: { template: { name, params } } },
+      });
+      await decideAction(comercial, a.id, "APROVAR");
+      return a.id;
+    };
+
+    it("fora da janela, com modelo aprovado, envia o modelo e não texto livre", async () => {
+      await setup({ inbound: OLD() });
+      const id = await newTemplateApproved("lembrete_recompra", ["água desmineralizada 20L"]);
+      const ch = new MockAdapter();
+      const r = await runExecutor({ channel: ch });
+      expect(r.actionsSent).toBe(1);
+      expect(ch.sent).toHaveLength(0);
+      expect(ch.sentTemplates).toEqual([{ to: PH, name: "lembrete_recompra", params: ["água desmineralizada 20L"] }]);
+      expect((await db.agentAction.findUniqueOrThrow({ where: { id } })).status).toBe("EXECUTADA");
+      const m = await db.message.findFirstOrThrow({ where: { conversationId: convId, author: "AGENTE" } });
+      expect(m.body).toContain("repor água desmineralizada 20L");
+      expect(m.meta).toMatchObject({ template: "lembrete_recompra" });
+    });
+
+    it("modelo ainda em análise: a ação continua aprovada e sai quando a Meta aprovar", async () => {
+      await setup({ inbound: OLD() });
+      const id = await newTemplateApproved("followup_cotacao_1", []);
+      const ch = new MockAdapter();
+      ch.statuses = { followup_cotacao_1: "PENDING" };
+      const r = await runExecutor({ channel: ch });
+      expect(r).toMatchObject({ actionsSent: 0, actionsFailed: 0, actionsWaitingTemplate: 1 });
+      expect(await db.agentAction.findUniqueOrThrow({ where: { id } })).toMatchObject({ status: "APROVADA", executedAt: null });
+      ch.statuses = { followup_cotacao_1: "APPROVED" };
+      expect((await runExecutor({ channel: ch })).actionsSent).toBe(1);
+      expect(ch.sentTemplates).toHaveLength(1);
+    });
+
+    it("modelo recusado ou sem cadastro falha com motivo", async () => {
+      await setup({ inbound: OLD() });
+      const id = await newTemplateApproved("followup_cotacao_2", []);
+      const ch = new MockAdapter();
+      ch.statuses = { followup_cotacao_2: "REJECTED" };
+      await runExecutor({ channel: ch });
+      expect(await db.agentAction.findUniqueOrThrow({ where: { id } })).toMatchObject({ status: "FALHOU", error: expect.stringContaining("modelo_indisponivel") });
+      expect(ch.sentTemplates).toHaveLength(0);
+    });
+
+    it("texto editado pela pessoa não vai por modelo", async () => {
+      await setup({ inbound: OLD() });
+      const id = await newTemplateApproved("followup_cotacao_1", [], "Olá! Texto diferente do modelo.");
+      const ch = new MockAdapter();
+      await runExecutor({ channel: ch });
+      expect(await db.agentAction.findUniqueOrThrow({ where: { id } })).toMatchObject({ status: "FALHOU", error: expect.stringContaining("texto_editado") });
+      expect(ch.sentTemplates).toHaveLength(0);
+      expect(ch.sent).toHaveLength(0);
+    });
+
+    it("dentro da janela o texto livre continua sendo usado", async () => {
+      await setup();
+      await newTemplateApproved("followup_cotacao_1", []);
+      const ch = new MockAdapter();
+      await runExecutor({ channel: ch });
+      expect(ch.sentTemplates).toHaveLength(0);
+      expect(ch.sent).toHaveLength(1);
+    });
+
+    it("canal sem suporte a modelo mantém o bloqueio fora da janela", async () => {
+      await setup({ inbound: OLD() });
+      const id = await newTemplateApproved("followup_cotacao_1", []);
+      const plain = { name: "simples", sendText: async () => ({ externalId: "x" }) };
+      await runExecutor({ channel: plain });
+      expect((await db.agentAction.findUniqueOrThrow({ where: { id } })).error).toContain("fora_da_janela_24h");
+    });
+
+    it("dono fora da janela: um modelo abre a janela uma vez e o aviso sai depois da resposta", async () => {
+      await cleanup();
+      await db.authorizedNumber.create({ data: { phoneKey: PH_OWNER, name: "Moacir Teste", role: "DONO", verifiedAt: new Date() } });
+      const conv = await db.conversation.create({ data: { channel: "WHATSAPP", externalId: PH_OWNER, kind: "DONO", mode: "AGENTE", lastInboundAt: OLD() } });
+      const msg = await db.message.create({ data: { conversationId: conv.id, author: "AGENTE", body: "*Lead X* precisa de uma pessoa: preço", meta: { ownerTemplate: "dono_precisa_de_pessoa", ownerTemplateArgs: ["Lead X"] } } });
+      const ch = new MockAdapter();
+      const r1 = await runExecutor({ channel: ch });
+      expect(r1).toMatchObject({ ownerQueued: 1, ownerOpeners: 1 });
+      expect(ch.sentTemplates).toEqual([{ to: PH_OWNER, name: "dono_precisa_de_pessoa", params: ["Moacir", "Lead X"] }]);
+      expect((await db.message.findUniqueOrThrow({ where: { id: msg.id } })).status).toBe("aguardando_janela");
+      expect((await runExecutor({ channel: ch })).ownerOpeners).toBe(0);
+      expect(ch.sentTemplates).toHaveLength(1);
+
+      await handleWebhook(metaMsg(PH_OWNER, "ok"));
+      const r3 = await runExecutor({ channel: ch });
+      expect(r3.ownerSent).toBeGreaterThanOrEqual(1);
+      expect(ch.sent.some((x) => x.to === PH_OWNER && x.body.includes("precisa de uma pessoa"))).toBe(true);
+    });
   });
 });

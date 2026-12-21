@@ -123,16 +123,16 @@ export async function applyPaymentEvent(ev: { event: string; paymentId: string; 
   const who = charge.order.customer.company.name;
   if (paid) {
     const diverge = ev.value !== undefined && Math.abs(ev.value - Number(charge.value)) > 0.009;
-    await notifyOwners(`💰 *Pagamento recebido:* ${who} pagou ${brl(ev.value ?? Number(charge.value))}${diverge ? ` (a cobrança era de ${brl(Number(charge.value))}, confira)` : ""}.`, { dedupeKey: `pago:${charge.id}` });
+    await notifyOwners(`💰 *Pagamento recebido:* ${who} pagou ${brl(ev.value ?? Number(charge.value))}${diverge ? ` (a cobrança era de ${brl(Number(charge.value))}, confira)` : ""}.`, { dedupeKey: `pago:${charge.id}`, template: { name: "dono_aviso_financeiro" } });
     if (await getSetting<boolean>(AUTO_INVOICE_KEY, false)) {
       try {
         await emitInvoice(null, charge.orderId, { chargeId: charge.id });
       } catch (error) {
-        await notifyOwners(`⚠️ Pagamento de ${who} conciliado, mas a nota fiscal não saiu: ${error instanceof Error ? error.message : "erro"}. Emita pelo CRM.`, { dedupeKey: `nf-erro:${charge.id}` });
+        await notifyOwners(`⚠️ Pagamento de ${who} conciliado, mas a nota fiscal não saiu: ${error instanceof Error ? error.message : "erro"}. Emita pelo CRM.`, { dedupeKey: `nf-erro:${charge.id}`, template: { name: "dono_aviso_financeiro" } });
       }
     }
   } else if (next === "ESTORNADA") {
-    await notifyOwners(`↩️ *Estorno:* a cobrança de ${who} (${brl(Number(charge.value))}) foi estornada.`, { dedupeKey: `estorno:${charge.id}` });
+    await notifyOwners(`↩️ *Estorno:* a cobrança de ${who} (${brl(Number(charge.value))}) foi estornada.`, { dedupeKey: `estorno:${charge.id}`, template: { name: "dono_aviso_financeiro" } });
   }
   return "atualizada";
 }
@@ -148,7 +148,7 @@ export async function markOverdue(now = new Date()): Promise<number> {
   }
   if (due.length) {
     const lines = due.slice(0, 5).map((c) => `• ${c.order.customer.company.name}: ${brl(Number(c.value))}`).join("\n");
-    await notifyOwners(`⏰ *${due.length} cobrança(s) venceram:*\n${lines}\nQuer que eu prepare um lembrete? Ele só sai com a sua aprovação.`, { dedupeKey: `vencidas:${now.toISOString().slice(0, 10)}` });
+    await notifyOwners(`⏰ *${due.length} cobrança(s) venceram:*\n${lines}\nQuer que eu prepare um lembrete? Ele só sai com a sua aprovação.`, { dedupeKey: `vencidas:${now.toISOString().slice(0, 10)}`, template: { name: "dono_aviso_financeiro" } });
   }
   return due.length;
 }

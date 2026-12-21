@@ -14,7 +14,7 @@ import { decideAction, listPendingActions, setAgentEnabled, setPolicy } from "@/
 import { runFollowUps } from "@/server/agent/operation";
 import { getOwnerBrain, type OwnerBrain, type OwnerIntent } from "@/server/owner/intents";
 import { buildReport, formatReport, PERIODS } from "@/server/owner/report";
-import { ownerConversation, queueOwnerMessage } from "@/server/owner/notify";
+import { ownerConversation, ownerTemplateMeta, queueOwnerMessage } from "@/server/owner/notify";
 import { hourInSP, putSetting, QUIET_HOURS_KEY } from "@/server/settings";
 import { financeSummary, listCharges } from "@/server/finance/service";
 import { dateOnly } from "@/lib/format";
@@ -333,7 +333,7 @@ export async function runDailySummary(now = new Date(), hour = 8): Promise<numbe
     const dup = await db.message.findFirst({ where: { conversation: { kind: "DONO", externalId: o.phoneKey }, meta: { path: ["dedupeKey"], equals: key } } });
     if (dup) continue;
     await ownerConversation(o.phoneKey);
-    await queueOwnerMessage(o.phoneKey, `Bom dia, ${o.name.split(" ")[0]}!\n\n${report}`, { notificacao: true, dedupeKey: key });
+    await queueOwnerMessage(o.phoneKey, `Bom dia, ${o.name.split(" ")[0]}!\n\n${report}`, { notificacao: true, dedupeKey: key, ...ownerTemplateMeta({ name: "dono_resumo_diario" }) });
     n++;
   }
   return n;

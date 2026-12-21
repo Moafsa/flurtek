@@ -1,4 +1,5 @@
 export type OutboundText = { to: string; body: string };
+export type OutboundTemplate = { to: string; name: string; params: string[] };
 export type SendResult = { externalId: string };
 
 export class ChannelError extends Error {
@@ -14,6 +15,10 @@ export class ChannelError extends Error {
 export interface ChannelAdapter {
   readonly name: string;
   sendText(msg: OutboundText): Promise<SendResult>;
+  // Modelos aprovados pela Meta: o único jeito de falar com o cliente fora da janela de 24 h.
+  sendTemplate?(msg: OutboundTemplate): Promise<SendResult>;
+  // Situação de cada modelo cadastrado: APPROVED, PENDING, REJECTED, PAUSED.
+  templateStatuses?(): Promise<Record<string, string>>;
 }
 
 // Janela de atendimento do WhatsApp: resposta livre só até 24 h depois da última mensagem do cliente.

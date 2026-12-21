@@ -4,6 +4,7 @@ import { db } from "@/lib/db";
 import { writeAudit } from "@/server/audit";
 import { getChannel } from "@/server/channels";
 import { ChannelError, insideWindow, type ChannelAdapter } from "@/server/channels/types";
+import { isTemplateName, renderTemplate, sameText, templateOf } from "@/server/channels/templates";
 import { getQuietHours, isAgentEnabled, isQuietNow } from "@/server/settings";
 
 export type ExecutorOptions = { channel?: ChannelAdapter; now?: Date; maxAgentMessagesPerLeadPerDay?: number };
@@ -15,6 +16,8 @@ export type ExecutorSummary = {
   actionsFailed: number;
   ownerSent: number;
   ownerQueued: number;
+  ownerOpeners: number;
+  actionsWaitingTemplate: number;
 };
 
 const CHAT_DAILY_CAP = 60;
@@ -36,10 +39,11 @@ async function resolveConversation(action: { conversationId: string | null; lead
   });
 }
 
-async function blocked(conv: { leadId: string | null; externalId: string | null; lastInboundAt: Date | null; channel: string }, now: Date): Promise<string | null> {
+// allowOutsideWindow: o envio vai por modelo aprovado, que a Meta aceita fora da janela de 24 h.
+async function blocked(conv: { leadId: string | null; externalId: string | null; lastInboundAt: Date | null; channel: string }, now: Date, allowOutsideWindow = false): Promise<string | null> {
   if (conv.channel === "CHAT_SITE") return null; // a conversa vive na página: sem janela de 24 h
   if (conv.channel !== "WHATSAPP" || !conv.externalId) return "canal_nao_suportado: só WhatsApp e o chat do site estão conectados.";
-  if (!insideWindow(conv.lastInboundAt, now)) return FREEFORM_BLOCKED;
+  if (!allowOutsideWindow && !insideWindow(conv.lastInboundAt, now)) return FREEFORM_BLOCKED;
   if (conv.leadId) {
     const lead = await db.lead.findUnique({ where: { id: conv.leadId }, include: { contact: true } });
     if (lead?.contact?.optOutAt) return "contato_pediu_para_nao_receber (opt-out).";
@@ -51,7 +55,7 @@ export async function runExecutor(opts: ExecutorOptions = {}): Promise<ExecutorS
   const channel = opts.channel ?? getChannel();
   const now = opts.now ?? new Date();
   const cap = opts.maxAgentMessagesPerLeadPerDay ?? 3;
-  const out: ExecutorSummary = { teamSent: 0, teamFailed: 0, actionsSent: 0, actionsFailed: 0, ownerSent: 0, ownerQueued: 0 };
+  const out: ExecutorSummary = { teamSent: 0, teamFailed: 0, actionsSent: 0, actionsFailed: 0, ownerSent: 0, ownerQueued: 0, ownerOpeners: 0, actionsWaitingTemplate: 0 };
 
   // 1) Mensagens escritas pela equipe, aguardando envio. Não dependem da chave do agente.
   const pendingTeam = await db.message.findMany({
@@ -108,6 +112,38 @@ export async function runExecutor(opts: ExecutorOptions = {}): Promise<ExecutorS
     }
   }
 
+  // 1c) Dono fora da janela com mensagens esperando: um modelo curto abre a janela. Quando o dono responde,
+  // o que ficou esperando sai como texto livre. No máximo um modelo por dono a cada 24 h.
+  if (channel.sendTemplate && channel.templateStatuses) {
+    const waiting = await db.message.findMany({
+      where: { author: "AGENTE", status: "aguardando_janela", conversation: { kind: "DONO" } },
+      include: { conversation: true },
+      orderBy: { createdAt: "asc" },
+      take: 50,
+    });
+    const handled = new Set<string>();
+    for (const m of waiting) {
+      const conv = m.conversation;
+      const meta = m.meta as { ownerTemplate?: unknown; ownerTemplateArgs?: unknown } | null;
+      if (handled.has(conv.id) || !conv.externalId || insideWindow(conv.lastInboundAt, now) || !isTemplateName(meta?.ownerTemplate)) continue;
+      handled.add(conv.id);
+      const name = meta.ownerTemplate;
+      const recent = await db.message.findFirst({ where: { conversationId: conv.id, author: "AGENTE", createdAt: { gte: new Date(now.getTime() - 24 * 3_600_000) }, meta: { path: ["opener"], equals: true } } });
+      if (recent) continue;
+      try {
+        if ((await channel.templateStatuses())[name] !== "APPROVED") continue; // ainda em análise, ou recusado: segue esperando
+        const owner = await db.authorizedNumber.findFirst({ where: { phoneKey: conv.externalId } });
+        const args = Array.isArray(meta.ownerTemplateArgs) ? meta.ownerTemplateArgs.filter((x): x is string => typeof x === "string") : [];
+        const params = [owner?.name.split(" ")[0] ?? "", ...args];
+        const sent = await channel.sendTemplate({ to: conv.externalId, name, params });
+        await db.message.create({ data: { conversationId: conv.id, author: "AGENTE", body: renderTemplate(name, params), externalId: sent.externalId, status: "enviada", meta: { opener: true, template: name } } });
+        out.ownerOpeners++;
+      } catch {
+        /* tenta de novo na próxima rodada */
+      }
+    }
+  }
+
   // 2) Ações do agente já aprovadas. Chave geral pausada: nada do agente é enviado.
   if (!(await isAgentEnabled())) return { ...out, skipped: "agente_pausado (a equipe continua enviando)" };
 
@@ -144,10 +180,35 @@ export async function runExecutor(opts: ExecutorOptions = {}): Promise<ExecutorS
       await fail("sem_canal: o lead não tem conversa nem telefone de WhatsApp.");
       continue;
     }
-    const why = await blocked(conv, now);
+    // Fora da janela de 24 h só vai modelo aprovado, e só se o texto aprovado pela pessoa for o do modelo.
+    const tpl = templateOf(a.output);
+    const outside = conv.channel === "WHATSAPP" && !insideWindow(conv.lastInboundAt, now);
+    const useTemplate = outside && tpl !== null && channel.sendTemplate !== undefined && channel.templateStatuses !== undefined;
+    const why = await blocked(conv, now, useTemplate);
     if (why) {
       await fail(why);
       continue;
+    }
+    if (useTemplate) {
+      if (!sameText(a.draft!, renderTemplate(tpl.name, tpl.params))) {
+        await fail(`texto_editado: fora da janela de 24 h só vai o texto do modelo "${tpl.name}". Use o texto original ou espere o cliente responder.`);
+        continue;
+      }
+      let status: string | undefined;
+      try {
+        status = (await channel.templateStatuses!())[tpl.name];
+      } catch {
+        status = "PENDING"; // não deu para consultar: espera a próxima rodada
+      }
+      if (status === "PENDING" || status === "PAUSED") {
+        await db.agentAction.update({ where: { id: a.id }, data: { executedAt: null } }); // devolve a vez: sai quando a Meta aprovar
+        out.actionsWaitingTemplate++;
+        continue;
+      }
+      if (status !== "APPROVED") {
+        await fail(`modelo_indisponivel: o modelo "${tpl.name}" está ${status === undefined ? "sem cadastro no ConextBot" : `como ${status}`}.`);
+        continue;
+      }
     }
     // Teto diário por lead (proteção do número contra excesso de envio).
     const since = new Date(now.getTime() - 24 * 3_600_000);
@@ -160,12 +221,16 @@ export async function runExecutor(opts: ExecutorOptions = {}): Promise<ExecutorS
     }
 
     try {
-      const sent = chat ? { externalId: null } : await channel.sendText({ to: conv.externalId!, body: a.draft! });
+      const sent = chat
+        ? { externalId: null }
+        : useTemplate
+          ? await channel.sendTemplate!({ to: conv.externalId!, name: tpl.name, params: tpl.params })
+          : await channel.sendText({ to: conv.externalId!, body: a.draft! });
       await db.$transaction([
-        db.message.create({ data: { conversationId: conv.id, author: "AGENTE", body: a.draft!, externalId: sent.externalId, status: "enviada", meta: { actionId: a.id } } }),
+        db.message.create({ data: { conversationId: conv.id, author: "AGENTE", body: a.draft!, externalId: sent.externalId, status: "enviada", meta: { actionId: a.id, ...(useTemplate ? { template: tpl.name } : {}) } } }),
         db.agentAction.update({ where: { id: a.id }, data: { status: "EXECUTADA", executedAt: now, error: null, conversationId: conv.id } }),
         ...(a.leadId
-          ? [db.leadEvent.create({ data: { leadId: a.leadId, actorType: "AGENTE", kind: "agente", text: `Enviou a mensagem aprovada (${a.kind.replaceAll("_", " ")}) ${chat ? "pelo chat do site" : "pelo WhatsApp"}.` } }), db.lead.update({ where: { id: a.leadId }, data: { lastContactAt: now } })]
+          ? [db.leadEvent.create({ data: { leadId: a.leadId, actorType: "AGENTE", kind: "agente", text: `Enviou a mensagem aprovada (${a.kind.replaceAll("_", " ")}) ${chat ? "pelo chat do site" : useTemplate ? "pelo WhatsApp, em modelo aprovado" : "pelo WhatsApp"}.` } }), db.lead.update({ where: { id: a.leadId }, data: { lastContactAt: now } })]
           : []),
       ]);
       await writeAudit({ action: "agente.acao_executada", actorType: "AGENTE", entity: "AgentAction", entityId: a.id, meta: { canal: channel.name } });

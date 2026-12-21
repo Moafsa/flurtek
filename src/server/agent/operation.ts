@@ -13,6 +13,7 @@ import { insideWindow } from "@/server/channels/types";
 import { restockInfo } from "@/server/customers/service";
 import { isAgentEnabled } from "@/server/settings";
 import { notifyOwners } from "@/server/owner/notify";
+import type { TemplateName, TemplateUse } from "@/server/channels/templates";
 
 export type OperationSummary = {
   skipped?: string;
@@ -110,6 +111,7 @@ export async function createAction(a: {
   forcedBy: string[];
   decision?: Decision;
   needsTemplate?: boolean;
+  template?: TemplateUse;
   brain: string;
 }): Promise<"auto" | "pending" | "human"> {
   const auto = a.level === "AUTOMATICO";
@@ -125,7 +127,7 @@ export async function createAction(a: {
       reason: a.reason,
       status: auto ? "APROVADA" : "PENDENTE",
       decidedAt: auto ? new Date() : null,
-      output: { brain: a.brain, level: a.level, forcedBy: a.forcedBy, needsTemplate: a.needsTemplate ?? false, intent: a.decision?.intent ?? null } as Prisma.InputJsonValue,
+      output: { brain: a.brain, level: a.level, forcedBy: a.forcedBy, needsTemplate: a.needsTemplate ?? false, template: a.template ?? null, intent: a.decision?.intent ?? null } as Prisma.InputJsonValue,
     },
   });
   await writeAudit({ action: auto ? "agente.acao_automatica" : "agente.acao_proposta", actorType: "AGENTE", entity: "AgentAction", entityId: row.id, meta: { kind: a.kind, forcedBy: a.forcedBy } });
@@ -149,7 +151,7 @@ async function escalate(lead: LeadRow, convId: string | null, reason: string, op
   await writeAudit({ action: "agente.escalou", actorType: "AGENTE", entity: "Lead", entityId: lead.id, meta: { reason } });
   // O dono fica sabendo, uma vez por dia por lead, sem repetir.
   await notifyOwners(`*${lead.title}* precisa de uma pessoa: ${reason}
-Criei a tarefa para a equipe. Responda STATUS ${lead.title} para ver o andamento.`, { dedupeKey: `esc:${lead.id}:${new Date().toISOString().slice(0, 10)}` });
+Criei a tarefa para a equipe. Responda STATUS ${lead.title} para ver o andamento.`, { dedupeKey: `esc:${lead.id}:${new Date().toISOString().slice(0, 10)}`, template: { name: "dono_precisa_de_pessoa", args: [lead.title] } });
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -264,7 +266,7 @@ export async function runFollowUps(now = new Date(), opts: { force?: boolean } =
     const needsTemplate = !insideWindow(conv?.lastInboundAt, now);
     const text = FOLLOW_UP_TEXTS[attempts]!;
     const { level, forcedBy } = resolveLevel({ policy: await levelFor("follow_up"), kind: "followup", confidence: 90, issues: draftIssues(text), needsTemplate });
-    const result = await createAction({ leadId: lead.id, conversationId: conv?.id ?? null, kind: "follow_up", draft: text, confidence: 90, reason: `Follow-up ${attempts + 1} de ${FOLLOW_UP_HOURS.length}: sem resposta desde ${lastTouch.toISOString().slice(0, 10)}.`, level, forcedBy, needsTemplate, brain: "regras" });
+    const result = await createAction({ leadId: lead.id, conversationId: conv?.id ?? null, kind: "follow_up", draft: text, confidence: 90, reason: `Follow-up ${attempts + 1} de ${FOLLOW_UP_HOURS.length}: sem resposta desde ${lastTouch.toISOString().slice(0, 10)}.`, level, forcedBy, needsTemplate, template: { name: `followup_cotacao_${attempts + 1}` as TemplateName, params: [] }, brain: "regras" });
     if (result === "human") continue;
     await db.leadEvent.create({ data: { leadId: lead.id, actorType: "AGENTE", kind: "followup", text: `Preparou o follow-up ${attempts + 1} de ${FOLLOW_UP_HOURS.length}.`, createdAt: now } });
     out.followUps++;
@@ -293,7 +295,7 @@ export async function runRepurchase(now = new Date()): Promise<OperationSummary>
     const needsTemplate = !insideWindow(conv?.lastInboundAt, now);
     const text = `Olá! Pelo seu ritmo de consumo, está chegando a hora de repor ${last.product}. Quer que eu prepare uma cotação?`;
     const { level, forcedBy } = resolveLevel({ policy: await levelFor("lembrete_recompra"), kind: "followup", confidence: 85, issues: draftIssues(text), needsTemplate });
-    const result = await createAction({ leadId: lead.id, conversationId: conv?.id ?? null, kind: "lembrete_recompra", draft: text, confidence: 85, reason: `Ciclo de ${c.cycleDays} dias: a reposição de ${last.product} ${daysToRestock < 0 ? `está atrasada ${-daysToRestock} dia(s)` : `vence em ${daysToRestock} dia(s)`}.`, level, forcedBy, needsTemplate, brain: "regras" });
+    const result = await createAction({ leadId: lead.id, conversationId: conv?.id ?? null, kind: "lembrete_recompra", draft: text, confidence: 85, reason: `Ciclo de ${c.cycleDays} dias: a reposição de ${last.product} ${daysToRestock < 0 ? `está atrasada ${-daysToRestock} dia(s)` : `vence em ${daysToRestock} dia(s)`}.`, level, forcedBy, needsTemplate, template: { name: "lembrete_recompra", params: [last.product] }, brain: "regras" });
     if (result === "human") continue;
     out.repurchase++;
     if (result === "auto") out.autoApproved++;
@@ -336,7 +338,7 @@ export async function processNewLeads(opts: { brain?: Brain; limit?: number } = 
     if (lead.source === "SITE_LISTA_ESPERA" || !lead.contact?.phoneKey) continue;
     const draft = `Olá, ${lead.contact.name.split(" ")[0]}! Aqui é a Flurtek. Recebemos o seu pedido pelo site e já estamos cuidando dele. Para preparar a cotação, pode confirmar o volume mensal e a cidade de entrega?`;
     const { level, forcedBy } = resolveLevel({ policy: await levelFor("primeiro_contato_inbound"), kind: "qualificacao", confidence: 85, issues: draftIssues(draft), needsTemplate: true });
-    const r = await createAction({ leadId: lead.id, conversationId: null, kind: "primeiro_contato_inbound", draft, confidence: 85, reason: "Cliente pediu contato pelo site e consentiu. Primeiro contato exige modelo aprovado.", level, forcedBy, needsTemplate: true, brain: brain.name });
+    const r = await createAction({ leadId: lead.id, conversationId: null, kind: "primeiro_contato_inbound", draft, confidence: 85, reason: "Cliente pediu contato pelo site e consentiu. Primeiro contato exige modelo aprovado.", level, forcedBy, needsTemplate: true, template: { name: "primeiro_contato_site", params: [lead.contact.name.split(" ")[0]!] }, brain: brain.name });
     if (r === "pending") out.pending++;
     if (r === "auto") out.autoApproved++;
   }
