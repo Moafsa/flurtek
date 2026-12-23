@@ -3,7 +3,7 @@
 import { useActionState, useRef, useTransition } from "react";
 import { sendMessageAction, setModeAction, type ConvState } from "./actions";
 
-export function Composer({ id }: { id: string }) {
+export function Composer({ id, connected }: { id: string; connected: boolean }) {
   const ref = useRef<HTMLFormElement>(null);
   const [state, action, pending] = useActionState(async (prev: ConvState, fd: FormData) => {
     const res = await sendMessageAction(id, prev, fd);
@@ -19,7 +19,7 @@ export function Composer({ id }: { id: string }) {
         </button>
       </div>
       {state.error ? <p role="alert" className="text-sm text-bad">{state.error}</p> : null}
-      <p className="text-xs text-muted">O canal de WhatsApp ainda não está conectado: a mensagem fica registrada como “aguardando envio”.</p>
+      {connected ? null : <p className="text-xs text-muted">O canal de WhatsApp ainda não está conectado: a mensagem fica registrada como “aguardando envio”.</p>}
     </form>
   );
 }

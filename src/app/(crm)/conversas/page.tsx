@@ -6,6 +6,7 @@ import { requirePermission } from "@/server/session";
 import { getConversation, listConversations, markRead } from "@/server/conversations/service";
 import { ServiceError } from "@/server/leads/rules";
 import { Composer, ModeButton } from "./composer";
+import { getChannel } from "@/server/channels";
 
 export const metadata: Metadata = { title: "Conversas" };
 export const dynamic = "force-dynamic";
@@ -91,7 +92,7 @@ export default async function ConversasPage({ searchParams }: { searchParams: Pr
                 ),
               )}
             </ol>
-            {canWrite ? <Composer id={thread.conv.id} /> : null}
+            {canWrite ? <Composer id={thread.conv.id} connected={getChannel().name !== "mock"} /> : null}
           </section>
         ) : (
           <p className="grid place-items-center p-10 text-sm text-muted">Escolha uma conversa.</p>

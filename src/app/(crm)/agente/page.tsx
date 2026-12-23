@@ -5,6 +5,7 @@ import { can } from "@/server/rbac";
 import { requirePermission } from "@/server/session";
 import { listPendingActions, listPolicies, listRecentActions } from "@/server/agent/service";
 import { isAgentEnabled } from "@/server/settings";
+import { getChannel } from "@/server/channels";
 import { ApprovalCard, PolicySelect } from "./controls";
 
 export const metadata: Metadata = { title: "Agente IA" };
@@ -70,7 +71,7 @@ export default async function AgentePage({ searchParams }: { searchParams: Promi
       ) : null}
 
       {tab === "aprovacoes" && pending.length ? (
-        <p className="mt-3 text-xs text-muted">Aprovar marca a mensagem como pronta para envio. O envio real passa a acontecer quando o canal de WhatsApp for conectado.</p>
+        <p className="mt-3 text-xs text-muted">{getChannel().name === "mock" ? "Aprovar marca a mensagem como pronta para envio. O envio real passa a acontecer quando o canal de WhatsApp for conectado." : "Ao aprovar, a mensagem é enviada ao cliente em poucos segundos."}</p>
       ) : null}
 
       {tab === "autonomia" ? <Autonomia canEdit={can(user.role, "agent:configure")} user={user} /> : null}
