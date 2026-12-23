@@ -38,14 +38,14 @@
 
   var root = document.createElement("div"); root.id = "fl-chat";
   root.innerHTML =
-    '<div class="fl-panel" role="dialog" aria-label="Chat com o assistente da Flurtek" aria-modal="false">' +
-    '<div class="fl-head"><div class="fl-av" aria-hidden="true">F</div><div><b>Assistente Flurtek</b><small>Atendimento virtual (IA) · equipe humana quando preciso</small></div><button class="fl-x" type="button" aria-label="Fechar chat">&times;</button></div>' +
+    '<div class="fl-panel" role="dialog" aria-label="Chat com a Luah, assistente da Flurtek" aria-modal="false">' +
+    '<div class="fl-head"><div class="fl-av" aria-hidden="true">L</div><div><b>Luah · Flurtek</b><small>Atendimento virtual (IA) · equipe humana quando preciso</small></div><button class="fl-x" type="button" aria-label="Fechar chat">&times;</button></div>' +
     '<div class="fl-body" role="log" aria-live="polite" aria-label="Mensagens"></div>' +
     '<div class="fl-foot"><div class="fl-consent-wrap"></div><p class="fl-err" role="alert" hidden></p>' +
     '<form class="fl-row" autocomplete="off"><input type="text" name="website" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px;opacity:0;width:1px;height:1px">' +
     '<textarea rows="1" maxlength="1000" placeholder="Escreva sua mensagem" aria-label="Sua mensagem"></textarea><button class="fl-send" type="submit">Enviar</button></form>' +
     '<p class="fl-small">Não envie senhas nem dados de cartão. Ao conversar, você concorda com nossa <a href="/politica-de-privacidade" target="_blank" rel="noopener">Política de Privacidade</a>.</p></div></div>' +
-    '<button class="fl-fab" type="button" aria-label="Abrir chat com o assistente" aria-expanded="false"><span class="fl-dot"></span>' +
+    '<button class="fl-fab" type="button" aria-label="Abrir chat com a Luah" aria-expanded="false"><span class="fl-dot"></span>' +
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/><path d="M8.5 11.5h.01M12 11.5h.01M15.5 11.5h.01"/></svg></button>';
   document.body.appendChild(root);
 
@@ -60,7 +60,7 @@
   }
   function showErr(m) { err.hidden = !m; err.textContent = m || ""; }
   function setTyping(on) {
-    if (on && !typing) { typing = document.createElement("div"); typing.className = "fl-typing"; typing.textContent = "Assistente digitando…"; body.appendChild(typing); scroll(); }
+    if (on && !typing) { typing = document.createElement("div"); typing.className = "fl-typing"; typing.textContent = "Luah está digitando…"; body.appendChild(typing); scroll(); }
     if (!on && typing) { typing.remove(); typing = null; }
   }
   function waLink(text) {
@@ -75,7 +75,7 @@
   }
 
   function greet() {
-    add("bot", "Olá! Eu sou o assistente virtual da Flurtek. Posso tirar dúvidas sobre água desmineralizada e aditivo de radiador, indicar o volume ideal e encaminhar uma cotação. Como posso ajudar?");
+    add("bot", "Olá! Eu sou a Luah, assistente virtual da Flurtek. Posso tirar dúvidas sobre água desmineralizada e aditivo de radiador, indicar o volume ideal e encaminhar uma cotação. Como posso ajudar?");
     var chips = document.createElement("div"); chips.className = "fl-chips";
     ["Para que serve a água desmineralizada?", "Quero cotar água 20L", "Quais volumes vocês têm?", "Falar com um atendente"].forEach(function (t) {
       var b = document.createElement("button"); b.type = "button"; b.className = "fl-chip"; b.textContent = t;
@@ -137,7 +137,7 @@
 
   function toggle(v) {
     open = v; root.classList.toggle("fl-open", v); fab.setAttribute("aria-expanded", String(v));
-    fab.setAttribute("aria-label", v ? "Fechar chat" : "Abrir chat com o assistente");
+    fab.setAttribute("aria-label", v ? "Fechar chat" : "Abrir chat com a Luah");
     if (v) { dot.style.display = "none"; if (!body.childNodes.length) { greet(); if (sessionId) restore(); } setTimeout(function () { ta.focus(); }, 50); poll(); }
   }
   function restore() {

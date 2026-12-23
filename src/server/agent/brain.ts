@@ -151,7 +151,7 @@ export class MockBrain implements Brain {
     }
 
     if (GREETING.test(norm) || ctx.lead.isFirstContact) {
-      return { intent: "saudacao", classification: base, reply: { kind: "qualificacao", text: "Olá! Aqui é o assistente da Flurtek. Posso ajudar com água desmineralizada ou aditivo para radiador. O que você precisa e para qual uso?" }, escalate: null, confidence: 70, knowledgeIds: [] };
+      return { intent: "saudacao", classification: base, reply: { kind: "qualificacao", text: "Olá! Aqui é a Luah, assistente virtual da Flurtek. Posso ajudar com água desmineralizada ou aditivo para radiador. O que você precisa e para qual uso?" }, escalate: null, confidence: 70, knowledgeIds: [] };
     }
 
     // Sem entendimento suficiente: passa para uma pessoa em vez de adivinhar.
