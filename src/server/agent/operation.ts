@@ -156,6 +156,34 @@ Criei a tarefa para a equipe. Responda STATUS ${lead.title} para ver o andamento
 
 // ------------------------------------------------------------------------------------------------
 
+// Quem escreve no WhatsApp costuma mandar várias mensagens seguidas. O agente espera a pessoa parar
+// e responde a tudo de uma vez. No chat do site a espera é menor, porque o visitante está olhando.
+export const REPLY_QUIET_MS = 20_000;
+export const CHAT_QUIET_MS = 8_000;
+const SAME_BURST_MS = 10 * 60_000;
+
+// Mensagens seguidas do cliente viram uma só para o cérebro e para as travas de assunto sensível.
+export function joinBursts<T extends { author: string; body: string; receivedAt: Date }>(history: T[]): { author: T["author"]; text: string }[] {
+  const out: { author: T["author"]; text: string; at: Date }[] = [];
+  for (const m of history) {
+    const last = out.at(-1);
+    if (last && m.author === "CLIENTE" && last.author === "CLIENTE" && m.receivedAt.getTime() - last.at.getTime() <= SAME_BURST_MS) {
+      last.text += `\n${m.body}`;
+      last.at = m.receivedAt;
+    } else out.push({ author: m.author, text: m.body, at: m.receivedAt });
+  }
+  return out.map(({ author, text }) => ({ author, text }));
+}
+
+// Uma resposta nova cobre o que o cliente disse depois: as sugestões antigas ainda não aprovadas saem da fila.
+async function supersedePending(conversationId: string) {
+  const { count } = await db.agentAction.updateMany({
+    where: { conversationId, status: "PENDENTE", tool: "agente_operacao", kind: { not: "escalonamento" } },
+    data: { status: "REJEITADA", decidedAt: new Date(), reason: "Substituída: o cliente mandou outra mensagem antes da aprovação." },
+  });
+  if (count) await writeAudit({ action: "agente.acao_substituida", actorType: "AGENTE", entity: "Conversation", entityId: conversationId, meta: { quantidade: count } });
+}
+
 export async function processConversation(conversationId: string, opts: { brain?: Brain } = {}): Promise<OperationSummary> {
   const out = empty();
   const brain = opts.brain ?? getBrain();
@@ -165,7 +193,8 @@ export async function processConversation(conversationId: string, opts: { brain?
   if (fresh === 0) return out;
 
   // Trava otimista: só um processador por mensagem nova.
-  const claim = await db.conversation.updateMany({ where: { id: conv.id, agentProcessedAt: conv.agentProcessedAt }, data: { agentProcessedAt: new Date() } });
+  const claimedAt = new Date();
+  const claim = await db.conversation.updateMany({ where: { id: conv.id, agentProcessedAt: conv.agentProcessedAt }, data: { agentProcessedAt: claimedAt } });
   if (claim.count === 0) return out;
   out.conversations = 1;
 
@@ -173,8 +202,8 @@ export async function processConversation(conversationId: string, opts: { brain?
   if (!lead) return out;
   if (lead.contact?.optOutAt) return out;
 
-  const history = await db.message.findMany({ where: { conversationId: conv.id, author: { in: ["CLIENTE", "AGENTE", "EQUIPE"] } }, orderBy: { createdAt: "desc" }, take: 12 });
-  const messages = history.reverse().map((m) => ({ author: m.author as "CLIENTE" | "AGENTE" | "EQUIPE", text: m.body }));
+  const history = await db.message.findMany({ where: { conversationId: conv.id, author: { in: ["CLIENTE", "AGENTE", "EQUIPE"] } }, orderBy: { receivedAt: "desc" }, take: 20 });
+  const messages = joinBursts(history.reverse()).map((m) => ({ author: m.author as "CLIENTE" | "AGENTE" | "EQUIPE", text: m.text }));
   const lastClient = [...messages].reverse().find((m) => m.author === "CLIENTE")?.text ?? "";
   const knowledge = await searchKnowledge(lastClient, 3);
   const isFirstContact = !messages.some((m) => m.author === "AGENTE");
@@ -195,6 +224,13 @@ export async function processConversation(conversationId: string, opts: { brain?
     return out;
   }
 
+  // O cliente escreveu enquanto a resposta era preparada: descarta esta e refaz com tudo junto.
+  if (await db.message.count({ where: { conversationId: conv.id, author: "CLIENTE", receivedAt: { gt: claimedAt } } })) {
+    await db.conversation.updateMany({ where: { id: conv.id, agentProcessedAt: claimedAt }, data: { agentProcessedAt: conv.agentProcessedAt } });
+    out.conversations = 0;
+    return out;
+  }
+
   // Trava: assunto sensível na mensagem do cliente sempre vai para uma pessoa, mesmo que a IA discorde.
   const sensitive = detectSensitive(lastClient);
   if (sensitive.length) {
@@ -202,6 +238,7 @@ export async function processConversation(conversationId: string, opts: { brain?
   }
 
   if (await applyClassification(lead, decision, brain)) out.classified++;
+  if (decision.reply || decision.escalate) await supersedePending(conv.id);
 
   if (decision.escalate) {
     const suspicious = sensitive.includes("ordem_suspeita");
@@ -345,7 +382,7 @@ export async function processNewLeads(opts: { brain?: Brain; limit?: number } = 
   return out;
 }
 
-export async function runAgentCycle(opts: { brain?: Brain; now?: Date } = {}): Promise<OperationSummary> {
+export async function runAgentCycle(opts: { brain?: Brain; now?: Date; quietMs?: number } = {}): Promise<OperationSummary> {
   if (!(await isAgentEnabled())) return { ...empty(), skipped: "agente_pausado" };
   const total = empty();
   const add = (s: OperationSummary) => {
@@ -353,10 +390,14 @@ export async function runAgentCycle(opts: { brain?: Brain; now?: Date } = {}): P
   };
   const candidates = await db.conversation.findMany({
     where: { kind: "CLIENTE", mode: "AGENTE", lastInboundAt: { not: null } },
-    select: { id: true, agentProcessedAt: true, messages: { where: { author: "CLIENTE" }, orderBy: { receivedAt: "desc" }, take: 1, select: { receivedAt: true } } },
+    select: { id: true, channel: true, agentProcessedAt: true, messages: { where: { author: "CLIENTE" }, orderBy: { receivedAt: "desc" }, take: 1, select: { receivedAt: true } } },
     take: 100,
   });
-  const pending = candidates.filter((c) => c.messages[0] && (!c.agentProcessedAt || c.messages[0].receivedAt > c.agentProcessedAt));
+  const at = (opts.now ?? new Date()).getTime();
+  const quiet = (channel: string) => opts.quietMs ?? (channel === "CHAT_SITE" ? CHAT_QUIET_MS : REPLY_QUIET_MS);
+  const pending = candidates.filter(
+    (c) => c.messages[0] && (!c.agentProcessedAt || c.messages[0].receivedAt > c.agentProcessedAt) && at - c.messages[0].receivedAt.getTime() >= quiet(c.channel),
+  );
   for (const c of pending.slice(0, 20)) {
     try {
       add(await processConversation(c.id, { brain: opts.brain }));

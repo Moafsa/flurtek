@@ -114,6 +114,71 @@ describe("travas", () => {
   });
 });
 
+describe("várias mensagens seguidas", () => {
+  const spy = (during?: () => Promise<unknown>) => {
+    const seen: string[][] = [];
+    let first = true;
+    const b: Brain = {
+      name: "espia",
+      async decide(ctx: BrainContext) {
+        seen.push(ctx.messages.map((m) => m.text));
+        if (first && during) await during();
+        first = false;
+        return brain.decide(ctx);
+      },
+    };
+    return { b, seen };
+  };
+
+  it("o ciclo espera a pessoa parar de escrever", async () => {
+    const convId = await clientSays("Posso usar água da torneira no radiador?");
+    await runAgentCycle({ brain });
+    expect(await actionsOf(convId)).toHaveLength(0);
+    await runAgentCycle({ brain, now: new Date(Date.now() + 25_000) });
+    expect(await actionsOf(convId)).toHaveLength(1);
+  });
+
+  it("chegam juntas ao agente e geram uma resposta só", async () => {
+    await clientSays("Posso usar água");
+    await clientSays("da torneira");
+    const convId = await clientSays("no radiador?");
+    const { b, seen } = spy();
+    await processConversation(convId, { brain: b });
+    expect(seen).toEqual([["Posso usar água\nda torneira\nno radiador?"]]);
+    expect(await actionsOf(convId)).toHaveLength(1);
+  });
+
+  it("preço dito no meio da sequência também vai para uma pessoa", async () => {
+    await clientSays("Quanto custa o IBC? Tem desconto?");
+    const convId = await clientSays("obrigado");
+    const r = await processConversation(convId, { brain });
+    expect(r.escalations).toBe(1);
+  });
+
+  it("mensagem que chega enquanto o agente pensa refaz a resposta com tudo", async () => {
+    const convId = await clientSays("Posso usar água da torneira");
+    const { b, seen } = spy(() => clientSays("no radiador?"));
+    expect((await processConversation(convId, { brain: b })).conversations).toBe(0);
+    expect(await actionsOf(convId)).toHaveLength(0);
+    await processConversation(convId, { brain: b });
+    expect(seen.at(-1)).toEqual(["Posso usar água da torneira\nno radiador?"]);
+    expect(await actionsOf(convId)).toHaveLength(1);
+  });
+
+  it("sugestão ainda não aprovada é substituída pela nova", async () => {
+    await setPolicy(admin, "responder_duvida_tecnica", "APROVACAO");
+    try {
+      const convId = await clientSays("Posso usar água da torneira no radiador?");
+      await processConversation(convId, { brain });
+      await clientSays("e na bateria?");
+      await processConversation(convId, { brain });
+      expect((await actionsOf(convId)).map((a) => a.status)).toEqual(["REJEITADA", "PENDENTE"]);
+    } finally {
+      await setPolicy(admin, "responder_duvida_tecnica", "AUTOMATICO");
+    }
+  });
+});
+
 describe("conversa com o cliente (cérebro por regras)", () => {
   it("dúvida técnica: responde com a base e envia sozinho quando a política é automática", async () => {
     const convId = await clientSays("Posso usar água da torneira no radiador?");
@@ -215,7 +280,7 @@ describe("conversa com o cliente (cérebro por regras)", () => {
     expect(cycle.skipped).toBe("agente_pausado");
     expect(await actionsOf(c2)).toHaveLength(0);
     await setAgentEnabled(admin, true);
-    await runAgentCycle({ brain });
+    await runAgentCycle({ brain, quietMs: 0 });
     expect(await actionsOf(c2)).toHaveLength(1); // ao retomar, trata o que ficou esperando
   });
 
