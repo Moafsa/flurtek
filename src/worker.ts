@@ -9,6 +9,7 @@ import { getChannel } from "@/server/channels";
 import { markOverdue } from "@/server/finance/service";
 import { runDunning } from "@/server/finance/dunning";
 import { runProspecting } from "@/server/prospecting/cycle";
+import { runPendingReceitaImport } from "@/server/prospecting/receita-job";
 import { isAgentEnabled } from "@/server/settings";
 
 const EVERY_MS = Number(process.env.EXECUTOR_INTERVAL_MS ?? 5000);
@@ -23,6 +24,8 @@ async function tick() {
     if (llm.changed) console.log(`[ia] cérebro do agente: ${llm.brain}`);
     const a = await runAgentCycle();
     if (Object.values(a).some((v) => typeof v === "number" && v > 0)) console.log("[agente]", JSON.stringify(a));
+    // Importação longa (horas): roda em paralelo para não segurar o atendimento.
+    void runPendingReceitaImport().catch((e) => console.error("[receita] erro", e));
     if (await isAgentEnabled()) {
       const pr = await runProspecting();
       if (pr.proposed || pr.discarded) console.log("[prospecção]", JSON.stringify(pr));

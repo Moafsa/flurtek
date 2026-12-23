@@ -3,7 +3,9 @@ import { db } from "@/lib/db";
 import { requirePermission } from "@/server/session";
 import { levelFor } from "@/server/agent/operation";
 import { MAX_DAILY_CAP, getDailyCap } from "@/server/prospecting/cycle";
-import { CapForm, CsvForm, PlacesForm } from "./prospect-forms";
+import { SECTORS } from "@/server/prospecting/receita";
+import { getReceitaJob, isActive } from "@/server/prospecting/receita-job";
+import { CapForm, ClearQueueForm, CsvForm, PlacesForm, ReceitaForm } from "./prospect-forms";
 
 export const metadata: Metadata = { title: "Prospecção" };
 export const dynamic = "force-dynamic";
@@ -12,11 +14,12 @@ const STATUS = { PENDENTE: "na fila", CONTATADO: "contato proposto", DESCARTADO:
 
 export default async function ProspeccaoPage() {
   await requirePermission("agent:configure");
-  const [counts, recent, cap, policy] = await Promise.all([
+  const [counts, recent, cap, policy, job] = await Promise.all([
     db.prospect.groupBy({ by: ["status"], _count: true }),
     db.prospect.findMany({ orderBy: { createdAt: "desc" }, take: 30 }),
     getDailyCap(),
     levelFor("criar_leads_prospeccao"),
+    getReceitaJob(),
   ]);
   const n = (s: keyof typeof STATUS) => counts.find((c) => c.status === s)?._count ?? 0;
 
@@ -34,10 +37,27 @@ export default async function ProspeccaoPage() {
           <b>Na fila:</b> {n("PENDENTE")} · <b>Contato proposto:</b> {n("CONTATADO")} · <b>Descartadas:</b> {n("DESCARTADO")}
         </p>
         {policy === "HUMANO" ? <p className="mt-1 text-warn">Prospecção pausada: as mensagens frias estão só com pessoas. Para voltar, mande RETOMAR MENSAGENS FRIAS ao agente.</p> : null}
+        {n("PENDENTE") > 0 ? <ClearQueueForm pendingCount={n("PENDENTE")} /> : null}
       </section>
 
       <section className="rounded-2xl border border-line bg-card p-5" aria-label="Teto diário">
         <CapForm cap={cap} max={MAX_DAILY_CAP} />
+      </section>
+      <section className="grid gap-4 rounded-2xl border border-line bg-card p-5" aria-label="Base de CNPJ da Receita Federal">
+        <div>
+          <h2 className="font-display text-lg font-bold">Base de CNPJ da Receita Federal</h2>
+          <p className="text-sm text-muted">Gratuita. Traz empresas ativas com celular, pela cidade e pelo ramo. Telefones repetidos em várias empresas (em geral do contador) ficam de fora.</p>
+        </div>
+        {job ? (
+          <p role="status" className={`rounded-lg px-3 py-2 text-sm ${job.status === "erro" ? "bg-bad-bg text-bad" : "bg-ok-bg text-ok"}`}>
+            {isActive(job)
+              ? `${job.status === "pedida" ? "Aguardando o worker" : (job.progress ?? "Importando")} · ${job.filter.cities.join(", ")}. Recarregue a página para acompanhar.`
+              : job.status === "erro"
+                ? job.error
+                : `Última importação (base ${job.month}): ${job.result?.added ?? 0} empresas entraram na fila. Ficaram de fora ${job.result?.duplicates ?? 0} repetidas, ${job.result?.sharedPhone ?? 0} com telefone compartilhado e ${job.result?.individual ?? 0} individuais/MEI.`}
+          </p>
+        ) : null}
+        <ReceitaForm sectors={SECTORS.map(({ key, label }) => ({ key, label }))} busy={isActive(job)} />
       </section>
       <section className="rounded-2xl border border-line bg-card p-5" aria-label="Importar planilha">
         <CsvForm />
@@ -61,7 +81,7 @@ export default async function ProspeccaoPage() {
               <tr key={p.id} className="border-t border-line">
                 <td className="px-4 py-3 font-semibold">{p.name}</td>
                 <td className="px-4 py-3 text-muted">{[p.city, p.uf].filter(Boolean).join(" / ") || "—"}</td>
-                <td className="px-4 py-3 text-muted">{p.source === "google_maps" ? "Google Maps" : "Planilha"}</td>
+                <td className="px-4 py-3 text-muted">{p.source === "google_maps" ? "Google Maps" : p.source === "receita" ? "Receita Federal" : "Planilha"}</td>
                 <td className="px-4 py-3">
                   {STATUS[p.status]}
                   {p.discardReason ? <span className="block text-xs text-muted">{p.discardReason}</span> : null}
@@ -71,7 +91,7 @@ export default async function ProspeccaoPage() {
             {recent.length === 0 ? (
               <tr>
                 <td colSpan={4} className="px-4 py-8 text-center text-muted">
-                  A fila está vazia. Importe uma planilha ou faça uma busca no Google Maps.
+                  A fila está vazia. Importe da base da Receita ou por planilha.
                 </td>
               </tr>
             ) : null}

@@ -1,12 +1,15 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { db } from "@/lib/db";
 import { writeAudit } from "@/server/audit";
 import { putSetting } from "@/server/settings";
 import { requirePermission } from "@/server/session";
 import { MAX_DAILY_CAP, PROSPECT_CAP_KEY } from "@/server/prospecting/cycle";
 import { PlacesError, searchPlaces } from "@/server/prospecting/places";
 import { MAX_IMPORT_ROWS, importProspects, readProspectCsv, type ImportResult } from "@/server/prospecting/queue";
+import { SECTORS } from "@/server/prospecting/receita";
+import { requestReceitaImport } from "@/server/prospecting/receita-job";
 
 export type ProspectState = { ok?: boolean; error?: string; result?: ImportResult; message?: string };
 
@@ -50,4 +53,30 @@ export async function saveCapAction(_prev: ProspectState, fd: FormData): Promise
   await writeAudit({ action: "prospeccao.teto_diario", actorId: admin.id, entity: "Setting", entityId: PROSPECT_CAP_KEY, meta: { teto: cap } });
   revalidatePath("/config/prospeccao");
   return { ok: true, message: "Teto diário salvo." };
+}
+
+export async function receitaImportAction(_prev: ProspectState, fd: FormData): Promise<ProspectState> {
+  const admin = await requirePermission("agent:configure");
+  const cities = [...new Set(String(fd.get("cities") ?? "").split(/[,;\n]/).map((c) => c.replace(/\s+/g, " ").trim()).filter(Boolean))];
+  const uf = String(fd.get("uf") ?? "").trim().toUpperCase();
+  const picked = fd.getAll("sector").map(String);
+  const extra = String(fd.get("cnaes") ?? "").split(/[,;\s]+/).map((c) => c.replace(/\D/g, "")).filter(Boolean);
+  const cnaes = [...new Set([...SECTORS.filter((s) => picked.includes(s.key)).flatMap((s) => [...s.cnaes]), ...extra])];
+  if (cities.length === 0 || cities.length > 40) return { error: "Informe de 1 a 40 cidades, separadas por vírgula." };
+  if (!/^[A-Z]{2}$/.test(uf)) return { error: "Informe a UF com duas letras, por exemplo RS." };
+  if (cnaes.length === 0 || cnaes.some((c) => c.length < 2 || c.length > 7)) return { error: "Marque ao menos um ramo, ou informe códigos CNAE de 2 a 7 números." };
+  const ok = await requestReceitaImport({ cities, uf, cnaes, includeIndividual: fd.get("individual") === "on" }, admin.id);
+  if (!ok) return { error: "Já existe uma importação em andamento. Espere terminar." };
+  await writeAudit({ action: "prospeccao.receita_pedida", actorId: admin.id, entity: "Setting", meta: { cidades: cities.join(", "), uf, cnaes: cnaes.join(" ") } });
+  revalidatePath("/config/prospeccao");
+  return { ok: true, message: "Pedido registrado. A importação roda em segundo plano e pode levar algumas horas." };
+}
+
+export async function clearQueueAction(_prev: ProspectState, fd: FormData): Promise<ProspectState> {
+  const admin = await requirePermission("agent:configure");
+  if (fd.get("confirm") !== "on") return { error: "Marque a confirmação para esvaziar a fila." };
+  const { count } = await db.prospect.deleteMany({ where: { status: "PENDENTE" } });
+  await writeAudit({ action: "prospeccao.fila_esvaziada", actorId: admin.id, entity: "Prospect", meta: { removidas: count } });
+  revalidatePath("/config/prospeccao");
+  return { ok: true, message: `${count} empresa(s) removidas da fila.` };
 }

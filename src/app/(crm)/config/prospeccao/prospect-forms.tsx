@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
-import { importCsvAction, saveCapAction, searchPlacesAction, type ProspectState } from "./actions";
+import { clearQueueAction, importCsvAction, receitaImportAction, saveCapAction, searchPlacesAction, type ProspectState } from "./actions";
 
 const field = "min-h-11 rounded-lg border border-line bg-white px-3 text-sm font-normal";
 const hint = "text-xs font-normal text-muted";
@@ -69,6 +69,66 @@ export function CapForm({ cap, max }: { cap: number; max: number }) {
       <Feedback s={s} />
       <div>
         <button disabled={pending} className={btn}>{pending ? "Salvando…" : "Salvar"}</button>
+      </div>
+    </form>
+  );
+}
+
+export function ReceitaForm({ sectors, busy }: { sectors: { key: string; label: string }[]; busy: boolean }) {
+  const [s, action, pending] = useActionState(receitaImportAction, {} as ProspectState);
+  return (
+    <form action={action} className="grid gap-3">
+      <div className="grid gap-3 sm:grid-cols-[1fr_6rem]">
+        <label className="grid gap-1.5 text-sm font-semibold">
+          Cidades
+          <input name="cities" defaultValue="Caxias do Sul" className={field} />
+        </label>
+        <label className="grid gap-1.5 text-sm font-semibold">
+          UF
+          <input name="uf" maxLength={2} defaultValue="RS" className={field} />
+        </label>
+      </div>
+      <span className={hint}>Várias cidades separadas por vírgula. A fila começa pela primeira.</span>
+      <fieldset className="grid gap-2 text-sm">
+        <legend className="mb-1 font-semibold">Ramos</legend>
+        {sectors.map((x) => (
+          <label key={x.key} className="flex items-center gap-2">
+            <input type="checkbox" name="sector" value={x.key} defaultChecked={["metal", "oficinas", "laboratorios"].includes(x.key)} className="size-4" />
+            {x.label}
+          </label>
+        ))}
+      </fieldset>
+      <label className="grid gap-1.5 text-sm font-semibold">
+        Outros códigos CNAE (opcional)
+        <input name="cnaes" placeholder="2330, 3314710" className={field} />
+        <span className={hint}>Vale o começo do código: 25 pega toda a divisão de produtos de metal.</span>
+      </label>
+      <label className="flex items-start gap-2 text-sm">
+        <input type="checkbox" name="individual" className="mt-0.5 size-4" />
+        <span>
+          Incluir empresários individuais e MEI
+          <span className={`block ${hint}`}>O telefone deles costuma ser o pessoal do dono. Deixe desmarcado para falar só com empresas.</span>
+        </span>
+      </label>
+      <Feedback s={s} />
+      <div>
+        <button disabled={pending || busy} className={btn}>{busy ? "Importação em andamento" : pending ? "Registrando…" : "Importar da Receita"}</button>
+      </div>
+    </form>
+  );
+}
+
+export function ClearQueueForm({ pendingCount }: { pendingCount: number }) {
+  const [s, action, pending] = useActionState(clearQueueAction, {} as ProspectState);
+  return (
+    <form action={action} className="mt-3 grid gap-2 text-sm">
+      <label className="flex items-center gap-2">
+        <input type="checkbox" name="confirm" className="size-4" />
+        Remover as {pendingCount} empresas que ainda estão na fila
+      </label>
+      <Feedback s={s} />
+      <div>
+        <button disabled={pending} className="min-h-10 rounded-lg border border-line px-4 font-semibold disabled:opacity-60">Esvaziar fila</button>
       </div>
     </form>
   );

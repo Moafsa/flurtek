@@ -83,7 +83,7 @@ export async function importProspects(rows: ProspectInput[], source: string): Pr
         phoneKey,
         contactName: r.contactName?.slice(0, 120) ?? null,
         email: r.email?.slice(0, 160) ?? null,
-        cnpj: r.cnpj?.replace(/\D/g, "").slice(0, 14) || null,
+        cnpj: r.cnpj?.replace(/[^0-9a-z]/gi, "").toUpperCase().slice(0, 14) || null,
         segment: r.segment?.slice(0, 120) ?? null,
         city: r.city?.slice(0, 80) ?? null,
         uf: r.uf ?? null,
