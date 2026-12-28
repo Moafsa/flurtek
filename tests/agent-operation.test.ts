@@ -6,7 +6,7 @@ import { MockBrain, decisionSchema, type Brain, type BrainContext, type Decision
 import { BrainError, ClaudeBrain, SYSTEM_PROMPT, TOOL_NAME, type ClaudeLike } from "@/server/agent/claude-brain";
 import { detectSensitive, draftIssues } from "@/server/agent/guardrails";
 import { searchKnowledge, normalize, tokens } from "@/server/agent/knowledge";
-import { FOLLOW_UP_TEXTS, processConversation, processNewLeads, resolveLevel, runAgentCycle, runFollowUps, runRepurchase } from "@/server/agent/operation";
+import { FOLLOW_UP_TEXTS, QUOTE_HOLD, QUOTE_HOLD_CHAT, processConversation, processNewLeads, resolveLevel, runAgentCycle, runFollowUps, runRepurchase } from "@/server/agent/operation";
 import { handleWebhook } from "@/server/channels/webhook-service";
 import { MockAdapter } from "@/server/channels";
 import { runExecutor } from "@/server/channels/executor";
@@ -264,6 +264,19 @@ describe("conversa com o cliente (cérebro por regras)", () => {
     expect(a!.status).toBe("PENDENTE");
     expect(a!.reason).toContain("cotação sempre passa por uma pessoa");
     await setPolicy(admin, "enviar_cotacao", "APROVACAO");
+  });
+
+  it("cotação espera a equipe, mas o cliente recebe um aviso sem valores, uma vez só", async () => {
+    const convId = await clientSays("Quero cotação de 10 galões de 20L por mês em Caxias do Sul");
+    await processConversation(convId, { brain });
+    await clientSays("Quero cotação de 10 galões de 20L por mês em Caxias do Sul");
+    await processConversation(convId, { brain });
+    const holds = (await actionsOf(convId)).filter((a) => a.draft === QUOTE_HOLD);
+    expect(holds.map((a) => a.status)).toEqual(["APROVADA"]);
+    expect([...draftIssues(QUOTE_HOLD), ...draftIssues(QUOTE_HOLD_CHAT)]).toEqual([]);
+    const conv = await db.conversation.findUniqueOrThrow({ where: { id: convId } });
+    expect(conv.mode).toBe("AGENTE");
+    expect(await db.task.count({ where: { leadId: conv.leadId!, title: { startsWith: "Preparar cotação" } } })).toBe(1);
   });
 
   it("classifica o lead automaticamente e registra na linha do tempo", async () => {

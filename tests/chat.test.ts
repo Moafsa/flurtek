@@ -4,7 +4,7 @@ import { db } from "@/lib/db";
 import { MockAdapter } from "@/server/channels";
 import { runExecutor } from "@/server/channels/executor";
 import { ChatError, chatState, sendVisitorMessage } from "@/server/chat/service";
-import { processConversation } from "@/server/agent/operation";
+import { QUOTE_HOLD_CHAT, processConversation } from "@/server/agent/operation";
 import { MockBrain } from "@/server/agent/brain";
 import { putSetting, QUIET_HOURS_KEY } from "@/server/settings";
 import { resetRateLimits } from "@/server/ratelimit";
@@ -109,6 +109,16 @@ describe("agente responde no chat", () => {
     expect(s.waiting).toBe(false);
     // o cursor devolve só o que é novo
     expect((await chatState(r.sessionId, s.messages[0]!.id)).messages).toHaveLength(0);
+  });
+
+  it("cotação no chat: o visitante anônimo não fica sem resposta e é convidado a deixar o WhatsApp", async () => {
+    const r = await sendVisitorMessage({ message: "Quero cotação de 10 galões de 20L por mês em Caxias do Sul", consent: true });
+    const conv = await db.conversation.findUniqueOrThrow({ where: { channel_externalId: { channel: "CHAT_SITE", externalId: r.sessionId } } });
+    await processConversation(conv.id, { brain: new MockBrain() });
+    await runExecutor({ channel: new MockAdapter() });
+    const s = await chatState(r.sessionId);
+    expect(s.messages.map((m) => m.text)).toEqual([QUOTE_HOLD_CHAT]);
+    expect(s.waiting).toBe(false);
   });
 
   it("assunto sensível (preço e desconto) vai para a equipe com aviso padrão ao visitante", async () => {

@@ -154,6 +154,24 @@ async function escalate(lead: LeadRow, convId: string | null, reason: string, op
 Criei a tarefa para a equipe. Responda STATUS ${lead.title} para ver o andamento.`, { dedupeKey: `esc:${lead.id}:${new Date().toISOString().slice(0, 10)}`, template: { name: "dono_precisa_de_pessoa", args: [lead.title] } });
 }
 
+// A cotação espera uma pessoa; o cliente não pode ficar no silêncio. Texto fixo, sem valores.
+export const QUOTE_HOLD = "Anotei tudo! Nossa equipe vai preparar a cotação e te responde por aqui.";
+export const QUOTE_HOLD_CHAT = "Anotei tudo! Nossa equipe vai preparar a cotação. Qual o seu nome e WhatsApp para te enviarmos?";
+
+async function holdQuote(lead: LeadRow, conv: { id: string; channel: string }, d: Decision, opts: { createTask: boolean; brain: string }) {
+  // Uma vez por dia por conversa: se o cliente escrever de novo, o aviso não se repete.
+  const sent = await db.agentAction.count({ where: { conversationId: conv.id, draft: { in: [QUOTE_HOLD, QUOTE_HOLD_CHAT] }, createdAt: { gte: new Date(Date.now() - 86_400_000) } } });
+  if (sent) return;
+  const c = d.classification;
+  const summary = [c.product ?? lead.product, c.volume ?? lead.volume, c.city ?? lead.city].filter(Boolean).join(", ");
+  if (opts.createTask) {
+    await db.task.create({ data: { leadId: lead.id, assigneeId: lead.ownerId ?? (await firstCommercial()), title: `Preparar cotação: ${summary}`.slice(0, 160), dueAt: new Date(Date.now() + 4 * 3_600_000) } });
+  }
+  const anonymous = conv.channel === "CHAT_SITE" && !lead.contact?.phoneKey && !lead.contact?.email;
+  await createAction({ leadId: lead.id, conversationId: conv.id, kind: "escalonamento", draft: anonymous ? QUOTE_HOLD_CHAT : QUOTE_HOLD, confidence: 100, reason: "Aviso padrão ao cliente enquanto a equipe prepara a cotação.", level: "AUTOMATICO", forcedBy: [], brain: opts.brain });
+  await notifyOwners(`*${lead.title}* pediu cotação: ${summary}`, { dedupeKey: `cot:${lead.id}:${new Date().toISOString().slice(0, 10)}`, template: { name: "dono_precisa_de_pessoa", args: [lead.title] } });
+}
+
 // ------------------------------------------------------------------------------------------------
 
 // Quem escreve no WhatsApp costuma mandar várias mensagens seguidas. O agente espera a pessoa parar
@@ -281,6 +299,7 @@ export async function processConversation(conversationId: string, opts: { brain?
       if (result === "auto") out.autoApproved++;
       else out.pending++;
     }
+    if (kind === "cotacao") await holdQuote(lead, conv, decision, { createTask: result !== "human", brain: brain.name });
   }
   await writeAudit({ action: "agente.decisao", actorType: "AGENTE", entity: "Conversation", entityId: conv.id, meta: { intent: decision.intent, confidence: decision.confidence, brain: brain.name } });
   return out;
