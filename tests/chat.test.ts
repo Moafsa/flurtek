@@ -71,6 +71,14 @@ describe("sessão e consentimento", () => {
     await expect(sendVisitorMessage({ sessionId: a.sessionId, message: "mais uma" })).rejects.toMatchObject({ code: "LIMITE" });
   });
 
+  it("mensagem antiga sem resposta não deixa o chat 'digitando'", async () => {
+    const a = await sendVisitorMessage(hello());
+    expect(a.state.waiting).toBe(true);
+    const conv = await db.conversation.findUniqueOrThrow({ where: { channel_externalId: { channel: "CHAT_SITE", externalId: a.sessionId } } });
+    await db.message.updateMany({ where: { conversationId: conv.id }, data: { receivedAt: new Date(Date.now() - 3_600_000) } });
+    expect((await chatState(a.sessionId)).waiting).toBe(false);
+  });
+
   it("o token da sessão é a credencial: id inventado ou formato errado não lê nada", async () => {
     await sendVisitorMessage(hello());
     await expect(chatState("0".repeat(32))).rejects.toMatchObject({ code: "NAO_ENCONTRADO" });

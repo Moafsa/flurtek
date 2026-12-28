@@ -138,13 +138,13 @@
   function toggle(v) {
     open = v; root.classList.toggle("fl-open", v); fab.setAttribute("aria-expanded", String(v));
     fab.setAttribute("aria-label", v ? "Fechar chat" : "Abrir chat com a Luah");
-    if (v) { dot.style.display = "none"; if (!body.childNodes.length) { greet(); if (sessionId) restore(); } setTimeout(function () { ta.focus(); }, 50); poll(); }
+    if (v) { dot.style.display = "none"; if (!body.querySelector(".fl-msg:not(.fl-hint)")) { greet(); if (sessionId) restore(); } setTimeout(function () { ta.focus(); }, 50); poll(); }
   }
   function restore() {
     // Sessão salva: busca o histórico visível desde o começo.
     var c = cursor; cursor = ""; seen = {};
     api("GET", "?s=" + encodeURIComponent(sessionId)).then(function (x) {
-      if (x.j && x.j.ok) { if (x.j.messages.length) { body.innerHTML = ""; add("bot", "Bem-vindo de volta! Aqui está nossa conversa:"); } apply(x.j); } else cursor = c;
+      if (x.j && x.j.ok) { if (x.j.messages.length) { body.innerHTML = ""; typing = null; add("bot", "Bem-vindo de volta! Aqui está nossa conversa:"); } apply(x.j); } else cursor = c;
     }).catch(function () { cursor = c; });
   }
 

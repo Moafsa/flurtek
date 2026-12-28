@@ -148,6 +148,15 @@ describe("várias mensagens seguidas", () => {
     expect(await actionsOf(convId)).toHaveLength(1);
   });
 
+  it("pedido antigo, de semanas atrás, não entra na conversa de agora", async () => {
+    const convId = await clientSays("Quero cotar água 20L");
+    await db.message.updateMany({ where: { conversationId: convId }, data: { receivedAt: new Date(Date.now() - 30 * 86_400_000) } });
+    await clientSays("opa");
+    const { b, seen } = spy();
+    await processConversation(convId, { brain: b });
+    expect(seen).toEqual([["opa"]]);
+  });
+
   it("preço dito no meio da sequência também vai para uma pessoa", async () => {
     await clientSays("Quanto custa o IBC? Tem desconto?");
     const convId = await clientSays("obrigado");

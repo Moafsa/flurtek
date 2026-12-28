@@ -159,8 +159,17 @@ Criei a tarefa para a equipe. Responda STATUS ${lead.title} para ver o andamento
 // Quem escreve no WhatsApp costuma mandar várias mensagens seguidas. O agente espera a pessoa parar
 // e responde a tudo de uma vez. No chat do site a espera é menor, porque o visitante está olhando.
 export const REPLY_QUIET_MS = 20_000;
-export const CHAT_QUIET_MS = 8_000;
+export const CHAT_QUIET_MS = 3_000;
 const SAME_BURST_MS = 10 * 60_000;
+const NEW_TALK_MS = 7 * 24 * 3_600_000;
+
+// Depois de um longo silêncio é outra conversa: um pedido antigo não é o assunto de agora.
+export function currentTalk<T extends { receivedAt: Date }>(history: T[]): T[] {
+  for (let i = history.length - 1; i > 0; i--) {
+    if (history[i]!.receivedAt.getTime() - history[i - 1]!.receivedAt.getTime() > NEW_TALK_MS) return history.slice(i);
+  }
+  return history;
+}
 
 // Mensagens seguidas do cliente viram uma só para o cérebro e para as travas de assunto sensível.
 export function joinBursts<T extends { author: string; body: string; receivedAt: Date }>(history: T[]): { author: T["author"]; text: string }[] {
@@ -203,7 +212,7 @@ export async function processConversation(conversationId: string, opts: { brain?
   if (lead.contact?.optOutAt) return out;
 
   const history = await db.message.findMany({ where: { conversationId: conv.id, author: { in: ["CLIENTE", "AGENTE", "EQUIPE"] } }, orderBy: { receivedAt: "desc" }, take: 20 });
-  const messages = joinBursts(history.reverse()).map((m) => ({ author: m.author as "CLIENTE" | "AGENTE" | "EQUIPE", text: m.text }));
+  const messages = joinBursts(currentTalk(history.reverse())).map((m) => ({ author: m.author as "CLIENTE" | "AGENTE" | "EQUIPE", text: m.text }));
   const lastClient = [...messages].reverse().find((m) => m.author === "CLIENTE")?.text ?? "";
   const knowledge = await searchKnowledge(lastClient, 3);
   const isFirstContact = !messages.some((m) => m.author === "AGENTE");

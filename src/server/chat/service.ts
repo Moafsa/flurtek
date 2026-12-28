@@ -40,6 +40,7 @@ export type ChatMessageView = { id: string; author: "AGENTE" | "EQUIPE"; text: s
 export type ChatState = { messages: ChatMessageView[]; mode: "AGENTE" | "HUMANO"; waiting: boolean };
 
 const newSession = () => randomBytes(16).toString("hex");
+const WAITING_MAX_MS = 5 * 60_000;
 
 async function findConversation(sessionId: string) {
   return db.conversation.findUnique({ where: { channel_externalId: { channel: "CHAT_SITE", externalId: sessionId } } });
@@ -123,6 +124,7 @@ export async function chatState(sessionId: string, afterId?: string): Promise<Ch
   return {
     messages: visible.slice(from).map((m) => ({ id: m.id, author: m.author as "AGENTE" | "EQUIPE", text: m.body, at: m.createdAt.toISOString() })),
     mode: conv.mode === "HUMANO" ? "HUMANO" : "AGENTE",
-    waiting: Boolean(lastClient && (!lastReply || lastReply.createdAt < lastClient.receivedAt)),
+    // Mensagem antiga sem resposta (rascunho rejeitado, por exemplo) não deixa o chat "digitando" para sempre.
+    waiting: Boolean(lastClient && Date.now() - lastClient.receivedAt.getTime() < WAITING_MAX_MS && (!lastReply || lastReply.createdAt < lastClient.receivedAt)),
   };
 }

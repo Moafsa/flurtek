@@ -12,7 +12,7 @@ import { runProspecting } from "@/server/prospecting/cycle";
 import { runPendingReceitaImport } from "@/server/prospecting/receita-job";
 import { isAgentEnabled } from "@/server/settings";
 
-const EVERY_MS = Number(process.env.EXECUTOR_INTERVAL_MS ?? 5000);
+const EVERY_MS = Number(process.env.EXECUTOR_INTERVAL_MS ?? 2000);
 let busy = false;
 
 async function tick() {
