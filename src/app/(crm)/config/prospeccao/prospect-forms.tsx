@@ -81,11 +81,11 @@ export function ReceitaForm({ sectors, busy }: { sectors: { key: string; label: 
       <div className="grid gap-3 sm:grid-cols-[1fr_6rem]">
         <label className="grid gap-1.5 text-sm font-semibold">
           Cidades
-          <input name="cities" defaultValue="Caxias do Sul" className={field} />
+          <input name="cities" defaultValue="Caxias do Sul" className={`${field} w-full min-w-0`} />
         </label>
         <label className="grid gap-1.5 text-sm font-semibold">
           UF
-          <input name="uf" maxLength={2} defaultValue="RS" className={field} />
+          <input name="uf" maxLength={2} defaultValue="RS" className={`${field} w-full min-w-0`} />
         </label>
       </div>
       <span className={hint}>Várias cidades separadas por vírgula. A fila começa pela primeira.</span>
