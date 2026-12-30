@@ -72,7 +72,7 @@ Lembre-se de que o IBC cheio pesa **pouco mais de uma tonelada** (1.000 kg de á
 
 ## Onde comprar água desmineralizada em 1.000 litros
 
-A [Flurtek](/agua-desmineralizada) é fabricante em Caxias do Sul (RS) e fornece água desmineralizada de **1 litro até o IBC de 1.000 litros**, com cotação direta para empresas e representantes em outros estados. Informe volume mensal, cidade e frequência de entrega no formulário, e a equipe comercial responde com preço e prazo.
+A [Flurtek](/agua-desmineralizada) é fabricante em Caxias do Sul (RS) e fornece água desmineralizada de **1 litro até o IBC de 1.000 litros**, com cotação direta para empresas. Informe volume mensal, cidade e frequência de entrega no formulário, e a equipe comercial responde com preço e prazo.
 
 ## Exemplo de cálculo do ponto de virada
 

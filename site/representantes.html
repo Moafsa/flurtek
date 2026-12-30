@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Onde comprar Flurtek: representantes por estado</title>
-<meta name="description" content="Encontre o representante Flurtek do seu estado para comprar água desmineralizada e fluido de radiador, ou fale direto com a fábrica em Caxias do Sul (RS).">
+<title>Onde comprar Flurtek: direto da fábrica em Caxias do Sul</title>
+<meta name="description" content="Compre água desmineralizada e fluido de radiador direto da fábrica Flurtek, em Caxias do Sul (RS). Quer representar a marca na sua região? Fale com a gente.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Sora:wght@500;600;700;800&display=swap" rel="stylesheet">
@@ -251,18 +251,16 @@ footer .logo{margin-bottom:20px}
 .tiles{display:grid;grid-template-columns:repeat(8,1fr);grid-template-rows:repeat(7,1fr);gap:8px;aspect-ratio:8/7;max-width:560px}
 .tile{border:1.5px solid var(--line);background:#fff;border-radius:12px;font:700 14px var(--font-display);color:var(--navy-800);cursor:pointer;transition:.2s;position:relative;display:grid;place-items:center}
 .tile:hover{border-color:var(--blue);transform:translateY(-2px)}
-.tile.has{background:rgba(107,115,0,0.08);border-color:rgba(107,115,0,0.35)}
-.tile.has::after{content:"";position:absolute;top:6px;right:6px;width:6px;height:6px;border-radius:50%;background:var(--cyan)}
 .tile.hq{background:var(--navy-900);color:#fff;border-color:var(--navy-900)}
 .tile.hq::after{background:var(--amber)}
 .tile.on{background:var(--blue);border-color:var(--blue);color:#fff;transform:scale(1.08);z-index:2;box-shadow:0 12px 24px -10px rgba(107,115,0,0.7)}
 .legend{display:flex;gap:22px;flex-wrap:wrap;margin-top:24px;font-size:13px;color:var(--muted)}
 .legend i{display:inline-block;width:12px;height:12px;border-radius:4px;margin-right:8px;vertical-align:-1px;border:1.5px solid var(--line);background:#fff}
-.legend i.a{background:rgba(107,115,0,0.15);border-color:rgba(107,115,0,0.5)}.legend i.b{background:var(--navy-900);border-color:var(--navy-900)}
+.legend i.b{background:var(--navy-900);border-color:var(--navy-900)}
 .detail{padding:44px;background:var(--navy-900);color:#fff;display:flex;flex-direction:column;position:relative;overflow:hidden}
 .detail::before{content:"";position:absolute;width:420px;height:420px;border-radius:50%;background:radial-gradient(circle,rgba(206,220,0,0.18),transparent 65%);right:-120px;top:-120px}
 .detail>*{position:relative}
-.detail .sel{margin-bottom:24px}
+.detail .sel{margin-bottom:24px;flex:none}
 .detail .select select{background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.2);color:#fff}
 .detail .select select option{color:#000}
 .detail .select::after{border-color:#b4b4b4}
@@ -274,7 +272,6 @@ footer .logo{margin-bottom:20px}
 .rep-card span{color:#b4b4b4;font-size:14px}
 .detail .actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:auto;padding-top:22px}
 .detail .btn{padding:13px 20px;font-size:14px}
-.demo-note{font-size:12px;color:#8c8c8c;margin-top:16px}
 
 /* Como funciona */
 .how{padding:120px 0}
@@ -439,7 +436,7 @@ img.jug{height:auto}
     <div class="ph-inner">
       <span class="eyebrow">Onde comprar</span>
       <h1>Flurtek perto de você, com <em>suporte direto</em> da fábrica.</h1>
-      <p>Selecione seu estado no mapa para encontrar o representante da sua região. Sem representante por perto? Atendemos você direto de Caxias do Sul.</p>
+      <p>O atendimento é direto da fábrica, em Caxias do Sul. Selecione seu estado no mapa e fale com a nossa equipe.</p>
     </div>
   </div>
 </section>
@@ -451,7 +448,7 @@ img.jug{height:auto}
         <h2>Selecione seu estado</h2>
         <p>Clique no mapa ou use a lista de estados.</p>
         <div class="tiles" id="tiles" role="group" aria-label="Estados do Brasil"></div>
-        <div class="legend"><span><i class="a"></i>Com representante</span><span><i class="b"></i>Sede e fábrica</span><span><i></i>Atendimento direto</span></div>
+        <div class="legend"><span><i class="b"></i>Sede e fábrica</span><span><i></i>Atendimento direto</span></div>
       </div>
       <div class="detail" aria-live="polite">
         <div class="select sel"><select id="uf" aria-label="Estado"></select></div>
@@ -462,7 +459,6 @@ img.jug{height:auto}
           <a id="waBtn" href="#" class="btn btn-amber">Falar no WhatsApp <svg><use href="#arrow"/></svg></a>
           <a href="#seja" id="joinBtn" class="btn btn-ghost">Ser representante aqui</a>
         </div>
-        <p class="demo-note">Protótipo: representantes exibidos são ilustrativos até recebermos a lista real.</p>
       </div>
     </div>
   </div>
@@ -472,12 +468,12 @@ img.jug{height:auto}
   <div class="wrap">
     <div class="sec-head rv">
       <div><span class="eyebrow">Como funciona</span><h2>Do contato à entrega, sem complicação.</h2></div>
-      <p>Representantes e fábrica trabalham juntos para você receber o produto certo, no prazo.</p>
+      <p>Você fala direto com a fábrica para receber o produto certo, no prazo.</p>
     </div>
     <div class="how-grid">
-      <div class="how-step rv"><div class="n">01</div><h3>Encontre seu representante</h3><p>Escolha seu estado e veja quem atende a sua região, com telefone e WhatsApp.</p></div>
-      <div class="how-step rv"><div class="n">02</div><h3>Peça sua cotação</h3><p>Informe produto, volume e cidade. Para grandes volumes, a fábrica atende diretamente.</p></div>
-      <div class="how-step rv"><div class="n">03</div><h3>Receba com suporte</h3><p>Entrega regional e acompanhamento técnico da Flurtek em cada etapa.</p></div>
+      <div class="how-step rv"><div class="n">01</div><h3>Fale com a fábrica</h3><p>Escolha seu estado e chame nossa equipe pelo WhatsApp.</p></div>
+      <div class="how-step rv"><div class="n">02</div><h3>Peça sua cotação</h3><p>Informe produto, volume e cidade. A equipe comercial responde com preço e condições.</p></div>
+      <div class="how-step rv"><div class="n">03</div><h3>Receba com suporte</h3><p>Acompanhamento técnico da Flurtek em cada etapa.</p></div>
     </div>
   </div>
 </section>
@@ -487,7 +483,7 @@ img.jug{height:auto}
     <div class="rv">
       <span class="eyebrow">Seja um representante</span>
       <h2>Leve a Flurtek para a sua região.</h2>
-      <p class="lead">Estamos ampliando a rede de representantes e distribuidores. Se você atua com oficinas, autopeças, baterias ou indústria, vamos conversar.</p>
+      <p class="lead">Estamos formando nossa rede de representantes e distribuidores. Se você atua com oficinas, autopeças, baterias ou indústria, vamos conversar.</p>
       <div class="perks">
         <div class="perk"><div class="ico"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2c4 6 7 9.500 7 13.500a7 7 0 0 1-14 0C5 11.500 8 8 12 2z"/></svg></div><div><h4>Linha em crescimento</h4><p>Água desmineralizada e fluido de radiador, com volumes de 1L a 1.000L.</p></div></div>
         <div class="perk"><div class="ico"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 16V7h11v9M14 10h4l3 3v3h-7M7 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM17 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4z"/></svg></div><div><h4>Suporte logístico</h4><p>Fabricante direto, com frota própria para grandes volumes.</p></div></div>
@@ -553,13 +549,11 @@ img.jug{height:auto}
     ['MS','Mato Grosso do Sul',4,3],['GO','Goiás',4,4],['DF','Distrito Federal',4,5],['MG','Minas Gerais',4,6],['SE','Sergipe',4,7],['AL','Alagoas',4,8],
     ['PR','Paraná',5,4],['SP','São Paulo',5,5],['RJ','Rio de Janeiro',5,6],['ES','Espírito Santo',5,7],
     ['SC','Santa Catarina',6,4],['RS','Rio Grande do Sul',7,4]];
-  // Dados ilustrativos: estados marcados como "com representante" apenas para demonstração
-  var DEMO={SC:1,PR:1,SP:1,MG:1,GO:1,MT:1,BA:1};
   var tiles=document.getElementById('tiles'),sel=document.getElementById('uf'),apUf=document.getElementById('applyUf');
   var byUf={};
   S.forEach(function(s){
     byUf[s[0]]=s;
-    var b=document.createElement('button');b.className='tile'+(DEMO[s[0]]?' has':'')+(s[0]==='RS'?' hq':'');
+    var b=document.createElement('button');b.className='tile'+(s[0]==='RS'?' hq':'');
     b.textContent=s[0];b.style.gridRow=s[2];b.style.gridColumn=s[3];b.setAttribute('aria-label',s[1]);b.dataset.uf=s[0];
     tiles.appendChild(b);
     [sel,apUf].forEach(function(el){var o=document.createElement('option');o.value=s[0];o.textContent=s[1];el.appendChild(o)});
@@ -571,10 +565,8 @@ img.jug{height:auto}
     var c=document.getElementById('cards');
     if(uf==='RS'){
       c.innerHTML='<div class="rep-card"><small>Sede e fábrica</small><b>Flurtek · Eco-Sul</b><span>Rua João Batista Montanari, 433 — São José, Caxias do Sul</span><span>(54) 99126-8955</span></div>';
-    }else if(DEMO[uf]){
-      c.innerHTML='<div class="rep-card"><small>Representante autorizado</small><b>Distribuidora Exemplo '+uf+'</b><span>Cidade-sede · atende todo o estado</span><span>(00) 00000-0000</span></div><div class="rep-card"><small>Grandes volumes</small><b>Atendimento direto da fábrica</b><span>20L e 1.000L (IBC)</span></div>';
     }else{
-      c.innerHTML='<div class="rep-card"><small>Atendimento direto</small><b>Fale com a fábrica</b><span>Ainda não há representante em '+s[1]+'. Atendemos você direto de Caxias do Sul.</span></div>';
+      c.innerHTML='<div class="rep-card"><small>Atendimento direto</small><b>Fale com a fábrica</b><span>Atendemos '+s[1]+' direto de Caxias do Sul.</span></div>';
     }
     document.getElementById('waBtn').href='https://api.whatsapp.com/send?phone=555491268955&text='+encodeURIComponent('Olá, sou de '+s[1]+' e quero comprar Flurtek.');
     sel.value=uf;apUf.value=uf;

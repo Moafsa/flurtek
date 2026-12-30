@@ -70,7 +70,7 @@ Sistemas de limpeza com água pura permitem lavar vidros e fachadas **sem produt
 
 > **Atenção:** aplicações com exigência específica, como grau analítico, farmacêutico ou cosmético, precisam de especificação própria. Informe o requisito ao pedir a cotação e confirme com o fabricante do equipamento ou do método.
 
-A [Flurtek](/agua-desmineralizada) fabrica água desmineralizada de **1 litro ao IBC de 1.000 litros** em Caxias do Sul (RS), com cotação direta para empresas e [representantes por estado](/representantes).
+A [Flurtek](/agua-desmineralizada) fabrica água desmineralizada de **1 litro ao IBC de 1.000 litros** em Caxias do Sul (RS), com cotação direta para empresas.
 
 ## Como especificar a água para o seu equipamento
 

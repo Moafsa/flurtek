@@ -200,7 +200,7 @@ ${related.length ? `<section class="related"><div class="wrap"><h2>Continue lend
   <div class="ph-inner"><span class="eyebrow">Blog</span><h1>Conhecimento técnico para <em>proteger</em> baterias, radiadores e equipamentos.</h1><p>Guias de quem fabrica: água desmineralizada, aditivo de radiador e as aplicações em cada setor.</p></div>
 </div></section>
 <section class="blog-list"><div class="wrap"><div class="blog-grid">${posts.map(card).join("")}</div></div></section>
-<section class="cta"><div class="wrap"><div class="cta-box on-dark rv"><div><span class="eyebrow">Precisa de cotação?</span><h2>Água desmineralizada e fluido de radiador direto da fábrica.</h2><p>De 1 litro ao IBC de 1.000 litros, com entrega no Sul e representantes em outros estados.</p></div><div class="btns"><a href="/contato#formulario" class="btn btn-amber">Solicitar cotação</a><a href="/representantes" class="btn btn-ghost">Representantes</a></div></div></div></section>
+<section class="cta"><div class="wrap"><div class="cta-box on-dark rv"><div><span class="eyebrow">Precisa de cotação?</span><h2>Água desmineralizada e fluido de radiador direto da fábrica.</h2><p>De 1 litro ao IBC de 1.000 litros, com atendimento direto da fábrica.</p></div><div class="btns"><a href="/contato#formulario" class="btn btn-amber">Solicitar cotação</a><a href="/representantes#seja" class="btn btn-ghost">Seja um representante</a></div></div></div></section>
 </main>`;
   fs.writeFileSync(path.join(OUT, "blog.html"), head.replace("</head>", `${ld}</head>`) + main + tail);
 }
