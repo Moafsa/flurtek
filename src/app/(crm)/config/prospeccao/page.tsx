@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { db } from "@/lib/db";
 import { requirePermission } from "@/server/session";
 import { levelFor } from "@/server/agent/operation";
@@ -12,19 +13,32 @@ export const dynamic = "force-dynamic";
 
 const STATUS = { PENDENTE: "na fila", CONTATADO: "em contato", DESCARTADO: "descartada" } as const;
 
-export default async function ProspeccaoPage() {
+const PAGE_SIZE = 30;
+const pageLink = "inline-flex min-h-11 items-center rounded-lg border border-line bg-white px-3 font-semibold";
+
+export default async function ProspeccaoPage({ searchParams }: { searchParams: Promise<{ pagina?: string }> }) {
   await requirePermission("agent:configure");
-  const [counts, recent, cap, policy, job] = await Promise.all([
+  const total = await db.prospect.count();
+  const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const page = Math.min(pages, Math.max(1, Math.floor(Number((await searchParams).pagina)) || 1));
+  const [counts, rows, cap, policy, job] = await Promise.all([
     db.prospect.groupBy({ by: ["status"], _count: true }),
-    db.prospect.findMany({ orderBy: { createdAt: "desc" }, take: 30 }),
+    // A importação grava muitas empresas no mesmo instante: o id desempata para nenhuma repetir ou sumir entre páginas.
+    db.prospect.findMany({ orderBy: [{ createdAt: "desc" }, { id: "desc" }], skip: (page - 1) * PAGE_SIZE, take: PAGE_SIZE }),
     getDailyCap(),
     levelFor("criar_leads_prospeccao"),
     getReceitaJob(),
   ]);
   const n = (s: keyof typeof STATUS) => counts.find((c) => c.status === s)?._count ?? 0;
+  const goTo = (to: number, label: string) =>
+    to === page ? (
+      <span aria-disabled="true" className={`${pageLink} opacity-40`}>{label}</span>
+    ) : (
+      <Link href={`/config/prospeccao?pagina=${to}#empresas`} className={`${pageLink} hover:border-olive`}>{label}</Link>
+    );
 
   return (
-    <main className="grid gap-5">
+    <main className="grid grid-cols-1 gap-5">
       <div>
         <h1 className="font-display text-2xl font-bold tracking-tight">Prospecção</h1>
         <p className="mt-1 text-sm text-muted">
@@ -67,7 +81,7 @@ export default async function ProspeccaoPage() {
         <PlacesForm hasKey={Boolean(process.env.GOOGLE_PLACES_API_KEY)} />
       </section>
 
-      <section className="overflow-x-auto rounded-2xl border border-line bg-card" aria-label="Últimas empresas">
+      <section id="empresas" className="scroll-mt-24 overflow-x-auto rounded-2xl border border-line bg-card" aria-label="Empresas">
         <table className="w-full min-w-[640px] border-collapse text-sm">
           <thead>
             <tr className="text-left text-xs uppercase tracking-wider text-muted">
@@ -78,7 +92,7 @@ export default async function ProspeccaoPage() {
             </tr>
           </thead>
           <tbody>
-            {recent.map((p) => (
+            {rows.map((p) => (
               <tr key={p.id} className="border-t border-line">
                 <td className="px-4 py-3 font-semibold">{p.name}</td>
                 <td className="px-4 py-3 text-muted">{[p.city, p.uf].filter(Boolean).join(" / ") || "—"}</td>
@@ -89,7 +103,7 @@ export default async function ProspeccaoPage() {
                 </td>
               </tr>
             ))}
-            {recent.length === 0 ? (
+            {rows.length === 0 ? (
               <tr>
                 <td colSpan={4} className="px-4 py-8 text-center text-muted">
                   A fila está vazia. Importe da base da Receita ou por planilha.
@@ -99,6 +113,17 @@ export default async function ProspeccaoPage() {
           </tbody>
         </table>
       </section>
+      {pages > 1 ? (
+        <nav className="flex flex-wrap items-center justify-center gap-2 text-sm" aria-label="Páginas">
+          {goTo(1, "« Primeira")}
+          {goTo(Math.max(1, page - 1), "‹ Anterior")}
+          <span className="px-2 text-muted">
+            Página {page} de {pages} · {total.toLocaleString("pt-BR")} empresas
+          </span>
+          {goTo(Math.min(pages, page + 1), "Próxima ›")}
+          {goTo(pages, "Última »")}
+        </nav>
+      ) : null}
     </main>
   );
 }
