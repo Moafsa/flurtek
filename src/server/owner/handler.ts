@@ -195,9 +195,9 @@ async function execute(intent: OwnerIntent, n: AuthorizedNumber, actor: Actor | 
     }
     case "retomar_contato_frio": {
       const a = needActor();
-      await setPolicy(a, "primeiro_contato_frio", "APROVACAO");
-      await setPolicy(a, "criar_leads_prospeccao", "APROVACAO");
-      return "Mensagens frias e prospecção voltaram para o modo “com aprovação”.";
+      await setPolicy(a, "primeiro_contato_frio", "AUTOMATICO");
+      await setPolicy(a, "criar_leads_prospeccao", "AUTOMATICO");
+      return "Mensagens frias e prospecção voltaram a sair automaticamente.";
     }
 
     case "followup_cotacoes": {

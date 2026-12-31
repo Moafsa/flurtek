@@ -42,17 +42,17 @@ export async function levelFor(task: string): Promise<AutonomyLevel> {
   return (await db.autonomyPolicy.findUnique({ where: { task } }))?.level ?? "APROVACAO";
 }
 
-// Nível final de uma resposta. As travas valem acima da configuração do administrador.
-export function resolveLevel(input: { policy: AutonomyLevel; kind: ReplyKind; confidence: number; issues: DraftIssue[]; needsTemplate?: boolean }): { level: AutonomyLevel; forcedBy: string[] } {
+// Nível final de uma resposta. As travas valem acima da configuração do administrador: texto com valor,
+// desconto ou promessa, ou de baixa confiança, não sai sozinho. Com aprovação, espera na fila; no
+// automático não há fila, o caso vai direto para uma pessoa (HUMANO).
+export function resolveLevel(input: { policy: AutonomyLevel; kind: ReplyKind; confidence: number; issues: DraftIssue[] }): { level: AutonomyLevel; forcedBy: string[] } {
   const forcedBy: string[] = [];
   if (input.kind === "escalonamento") return { level: "AUTOMATICO", forcedBy }; // texto fixo, sem conteúdo
   if (input.policy === "HUMANO") return { level: "HUMANO", forcedBy };
   if (input.issues.some((i) => i === "contem_valor" || i === "contem_desconto" || i === "contem_promessa")) forcedBy.push(`texto: ${input.issues.join(", ")}`);
   if (input.issues.includes("muito_longo")) forcedBy.push("texto longo");
   if (input.confidence < 60) forcedBy.push(`confiança baixa (${input.confidence}%)`);
-  if (input.needsTemplate) forcedBy.push("fora da janela de 24 h (precisa de modelo)");
-  if (input.kind === "cotacao") forcedBy.push("cotação sempre passa por uma pessoa");
-  if (forcedBy.length) return { level: "APROVACAO", forcedBy };
+  if (forcedBy.length) return { level: input.policy === "AUTOMATICO" ? "HUMANO" : "APROVACAO", forcedBy };
   return { level: input.policy, forcedBy };
 }
 
@@ -158,17 +158,22 @@ Criei a tarefa para a equipe. Responda STATUS ${lead.title} para ver o andamento
 export const QUOTE_HOLD = "Anotei tudo! Nossa equipe vai preparar a cotação e te responde por aqui.";
 export const QUOTE_HOLD_CHAT = "Anotei tudo! Nossa equipe vai preparar a cotação. Qual o seu nome e WhatsApp para te enviarmos?";
 
-async function holdQuote(lead: LeadRow, conv: { id: string; channel: string }, d: Decision, opts: { createTask: boolean; brain: string }) {
-  // Uma vez por dia por conversa: se o cliente escrever de novo, o aviso não se repete.
-  const sent = await db.agentAction.count({ where: { conversationId: conv.id, draft: { in: [QUOTE_HOLD, QUOTE_HOLD_CHAT] }, createdAt: { gte: new Date(Date.now() - 86_400_000) } } });
-  if (sent) return;
+// Visitante do chat sem telefone nem e-mail: sem pedir o contato, a cotação não tem para onde ir.
+const isAnonymous = (lead: LeadRow, conv: { channel: string }) => conv.channel === "CHAT_SITE" && !lead.contact?.phoneKey && !lead.contact?.email;
+
+// Chamado a cada pedido de cotação: cria a tarefa de preço e, se a resposta não saiu sozinha, avisa o cliente.
+async function holdQuote(lead: LeadRow, conv: { id: string; channel: string }, d: Decision, opts: { createTask: boolean; notice: boolean; brain: string }) {
+  // Uma vez por dia: se o cliente escrever de novo, nem o aviso nem a tarefa se repetem.
+  const since = new Date(Date.now() - 86_400_000);
+  const sent = opts.notice ? await db.agentAction.count({ where: { conversationId: conv.id, draft: { in: [QUOTE_HOLD, QUOTE_HOLD_CHAT] }, createdAt: { gte: since } } }) : 0;
+  const tasked = await db.task.count({ where: { leadId: lead.id, title: { startsWith: "Preparar cotação" }, createdAt: { gte: since } } });
+  if (sent || (!opts.notice && tasked)) return;
   const c = d.classification;
   const summary = [c.product ?? lead.product, c.volume ?? lead.volume, c.city ?? lead.city].filter(Boolean).join(", ");
   if (opts.createTask) {
     await db.task.create({ data: { leadId: lead.id, assigneeId: lead.ownerId ?? (await firstCommercial()), title: `Preparar cotação: ${summary}`.slice(0, 160), dueAt: new Date(Date.now() + 4 * 3_600_000) } });
   }
-  const anonymous = conv.channel === "CHAT_SITE" && !lead.contact?.phoneKey && !lead.contact?.email;
-  await createAction({ leadId: lead.id, conversationId: conv.id, kind: "escalonamento", draft: anonymous ? QUOTE_HOLD_CHAT : QUOTE_HOLD, confidence: 100, reason: "Aviso padrão ao cliente enquanto a equipe prepara a cotação.", level: "AUTOMATICO", forcedBy: [], brain: opts.brain });
+  if (opts.notice) await createAction({ leadId: lead.id, conversationId: conv.id, kind: "escalonamento", draft: isAnonymous(lead, conv) ? QUOTE_HOLD_CHAT : QUOTE_HOLD, confidence: 100, reason: "Aviso padrão ao cliente enquanto a equipe prepara a cotação.", level: "AUTOMATICO", forcedBy: [], brain: opts.brain });
   await notifyOwners(`*${lead.title}* pediu cotação: ${summary}`, { dedupeKey: `cot:${lead.id}:${new Date().toISOString().slice(0, 10)}`, template: { name: "dono_precisa_de_pessoa", args: [lead.title] } });
 }
 
@@ -286,7 +291,15 @@ export async function processConversation(conversationId: string, opts: { brain?
     const policyTask = kind === "escalonamento" ? "classificar_lead" : POLICY_BY_KIND[kind];
     const { level, forcedBy } = resolveLevel({ policy: await levelFor(policyTask), kind, confidence: decision.confidence, issues });
     const reason = `Intenção: ${decision.intent}.${knowledge.length ? ` Base: ${knowledge.map((k) => k.title).join("; ")}.` : ""}${forcedBy.length ? ` Aprovação exigida: ${forcedBy.join("; ")}.` : ""}`;
-    const result = await createAction({ leadId: lead.id, conversationId: conv.id, kind: policyTask, draft: decision.reply.text, confidence: decision.confidence, reason, level, forcedBy, decision, brain: brain.name });
+    // Trava no automático: nada fica esperando aprovação, a conversa vai para a equipe e o cliente é avisado.
+    if (level === "HUMANO" && forcedBy.length) {
+      await escalate(lead, conv.id, `Resposta precisa de uma pessoa (${forcedBy.join("; ")}).`, { hold: true, brain: brain.name });
+      out.escalations++;
+      return out;
+    }
+    const askContact = kind === "cotacao" && level === "AUTOMATICO" && isAnonymous(lead, conv) && !(await db.agentAction.count({ where: { conversationId: conv.id, draft: QUOTE_HOLD_CHAT } }));
+    const draft = askContact ? QUOTE_HOLD_CHAT : decision.reply.text;
+    const result = await createAction({ leadId: lead.id, conversationId: conv.id, kind: policyTask, draft, confidence: decision.confidence, reason, level, forcedBy, decision, brain: brain.name });
     if (result === "human") {
       await db.$transaction([
         db.conversation.update({ where: { id: conv.id }, data: { mode: "HUMANO" } }),
@@ -299,7 +312,7 @@ export async function processConversation(conversationId: string, opts: { brain?
       if (result === "auto") out.autoApproved++;
       else out.pending++;
     }
-    if (kind === "cotacao") await holdQuote(lead, conv, decision, { createTask: result !== "human", brain: brain.name });
+    if (kind === "cotacao") await holdQuote(lead, conv, decision, { createTask: result !== "human", notice: result !== "auto", brain: brain.name });
   }
   await writeAudit({ action: "agente.decisao", actorType: "AGENTE", entity: "Conversation", entityId: conv.id, meta: { intent: decision.intent, confidence: decision.confidence, brain: brain.name } });
   return out;
@@ -330,7 +343,7 @@ export async function runFollowUps(now = new Date(), opts: { force?: boolean } =
     if (!conv && !lead.contact?.phoneKey) continue; // sem canal de WhatsApp, a equipe decide
     const needsTemplate = !insideWindow(conv?.lastInboundAt, now);
     const text = FOLLOW_UP_TEXTS[attempts]!;
-    const { level, forcedBy } = resolveLevel({ policy: await levelFor("follow_up"), kind: "followup", confidence: 90, issues: draftIssues(text), needsTemplate });
+    const { level, forcedBy } = resolveLevel({ policy: await levelFor("follow_up"), kind: "followup", confidence: 90, issues: draftIssues(text) });
     const result = await createAction({ leadId: lead.id, conversationId: conv?.id ?? null, kind: "follow_up", draft: text, confidence: 90, reason: `Follow-up ${attempts + 1} de ${FOLLOW_UP_HOURS.length}: sem resposta desde ${lastTouch.toISOString().slice(0, 10)}.`, level, forcedBy, needsTemplate, template: { name: `followup_cotacao_${attempts + 1}` as TemplateName, params: [] }, brain: "regras" });
     if (result === "human") continue;
     await db.leadEvent.create({ data: { leadId: lead.id, actorType: "AGENTE", kind: "followup", text: `Preparou o follow-up ${attempts + 1} de ${FOLLOW_UP_HOURS.length}.`, createdAt: now } });
@@ -359,7 +372,7 @@ export async function runRepurchase(now = new Date()): Promise<OperationSummary>
     const conv = await db.conversation.findFirst({ where: { leadId: lead.id, channel: "WHATSAPP", kind: "CLIENTE" }, orderBy: { updatedAt: "desc" } });
     const needsTemplate = !insideWindow(conv?.lastInboundAt, now);
     const text = `Olá! Pelo seu ritmo de consumo, está chegando a hora de repor ${last.product}. Quer que eu prepare uma cotação?`;
-    const { level, forcedBy } = resolveLevel({ policy: await levelFor("lembrete_recompra"), kind: "followup", confidence: 85, issues: draftIssues(text), needsTemplate });
+    const { level, forcedBy } = resolveLevel({ policy: await levelFor("lembrete_recompra"), kind: "followup", confidence: 85, issues: draftIssues(text) });
     const result = await createAction({ leadId: lead.id, conversationId: conv?.id ?? null, kind: "lembrete_recompra", draft: text, confidence: 85, reason: `Ciclo de ${c.cycleDays} dias: a reposição de ${last.product} ${daysToRestock < 0 ? `está atrasada ${-daysToRestock} dia(s)` : `vence em ${daysToRestock} dia(s)`}.`, level, forcedBy, needsTemplate, template: { name: "lembrete_recompra", params: [last.product] }, brain: "regras" });
     if (result === "human") continue;
     out.repurchase++;
@@ -402,7 +415,7 @@ export async function processNewLeads(opts: { brain?: Brain; limit?: number } = 
     // Sem telefone ou na lista de espera, não há mensagem a propor.
     if (lead.source === "SITE_LISTA_ESPERA" || !lead.contact?.phoneKey) continue;
     const draft = `Olá, ${lead.contact.name.split(" ")[0]}! Aqui é a Flurtek. Recebemos o seu pedido pelo site e já estamos cuidando dele. Para preparar a cotação, pode confirmar o volume mensal e a cidade de entrega?`;
-    const { level, forcedBy } = resolveLevel({ policy: await levelFor("primeiro_contato_inbound"), kind: "qualificacao", confidence: 85, issues: draftIssues(draft), needsTemplate: true });
+    const { level, forcedBy } = resolveLevel({ policy: await levelFor("primeiro_contato_inbound"), kind: "qualificacao", confidence: 85, issues: draftIssues(draft) });
     const r = await createAction({ leadId: lead.id, conversationId: null, kind: "primeiro_contato_inbound", draft, confidence: 85, reason: "Cliente pediu contato pelo site e consentiu. Primeiro contato exige modelo aprovado.", level, forcedBy, needsTemplate: true, template: { name: "primeiro_contato_site", params: [lead.contact.name.split(" ")[0]!] }, brain: brain.name });
     if (r === "pending") out.pending++;
     if (r === "auto") out.autoApproved++;

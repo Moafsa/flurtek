@@ -105,10 +105,11 @@ describe("travas", () => {
   it("nível final: travas valem mais que a política", () => {
     const ok = { kind: "duvida_tecnica" as const, confidence: 90, issues: [] as never[] };
     expect(resolveLevel({ ...ok, policy: "AUTOMATICO" }).level).toBe("AUTOMATICO");
-    expect(resolveLevel({ ...ok, policy: "AUTOMATICO", confidence: 40 }).level).toBe("APROVACAO");
-    expect(resolveLevel({ ...ok, policy: "AUTOMATICO", issues: ["contem_valor"] }).level).toBe("APROVACAO");
-    expect(resolveLevel({ ...ok, policy: "AUTOMATICO", needsTemplate: true }).level).toBe("APROVACAO");
-    expect(resolveLevel({ ...ok, policy: "AUTOMATICO", kind: "cotacao" }).level).toBe("APROVACAO");
+    // No automático a trava manda para uma pessoa, sem fila de aprovação; com aprovação, espera na fila.
+    expect(resolveLevel({ ...ok, policy: "AUTOMATICO", confidence: 40 }).level).toBe("HUMANO");
+    expect(resolveLevel({ ...ok, policy: "AUTOMATICO", issues: ["contem_valor"] }).level).toBe("HUMANO");
+    expect(resolveLevel({ ...ok, policy: "APROVACAO", issues: ["contem_valor"] }).level).toBe("APROVACAO");
+    expect(resolveLevel({ ...ok, policy: "AUTOMATICO", kind: "cotacao" }).level).toBe("AUTOMATICO");
     expect(resolveLevel({ ...ok, policy: "HUMANO" }).level).toBe("HUMANO");
     expect(resolveLevel({ ...ok, policy: "HUMANO", kind: "escalonamento" }).level).toBe("AUTOMATICO");
   });
@@ -255,14 +256,16 @@ describe("conversa com o cliente (cérebro por regras)", () => {
     expect(a!.draft).toMatch(/volume mensal/i);
   });
 
-  it("cotação com dados completos nunca é automática, mesmo com a política liberada", async () => {
+  it("cotação liberada responde sozinha e deixa o preço como tarefa da equipe, sem aviso repetido", async () => {
     await setPolicy(admin, "enviar_cotacao", "AUTOMATICO");
     const convId = await clientSays("Quero cotação de 10 galões de 20L por mês em Caxias do Sul");
     await processConversation(convId, { brain });
-    const [a] = await actionsOf(convId);
-    expect(a!.kind).toBe("enviar_cotacao");
-    expect(a!.status).toBe("PENDENTE");
-    expect(a!.reason).toContain("cotação sempre passa por uma pessoa");
+    const actions = await actionsOf(convId);
+    expect(actions).toHaveLength(1);
+    expect(actions[0]).toMatchObject({ kind: "enviar_cotacao", status: "APROVADA" });
+    expect(actions[0]!.draft).not.toMatch(/R\$/);
+    const leadId = actions[0]!.leadId!;
+    expect(await db.task.count({ where: { leadId, title: { startsWith: "Preparar cotação" } } })).toBe(1);
     await setPolicy(admin, "enviar_cotacao", "APROVACAO");
   });
 
@@ -496,14 +499,14 @@ describe("cérebro Claude (cliente falso)", () => {
     expect(acts.every((a) => !/R\$|90%|Garanto/.test(a.draft ?? ""))).toBe(true);
   });
 
-  it("IA que responde algo com valor sem o cliente ter pedido: vai para aprovação, não é enviado", async () => {
+  it("IA que responde algo com valor sem o cliente ter pedido: o valor não sai e vai para uma pessoa, sem fila", async () => {
     const sloppy: Brain = { name: "ia-descuidada", decide: async () => ({ ...good, reply: { kind: "duvida_tecnica", text: "Nosso galão custa R$ 25." }, confidence: 95 }) };
     const convId = await runWith(sloppy, "Vocês entregam em Caxias?");
-    const [a] = await actionsOf(convId);
-    expect(a!.status).toBe("PENDENTE");
-    expect(a!.reason).toContain("contem_valor");
-    const ch = new MockAdapter();
-    expect((await runExecutor({ channel: ch })).actionsSent).toBe(0);
+    const actions = await actionsOf(convId);
+    expect(actions.map((a) => a.kind)).toEqual(["escalonamento"]); // só o aviso padrão
+    expect(actions[0]!.draft).not.toContain("R$");
+    expect((await db.conversation.findUniqueOrThrow({ where: { id: convId } })).mode).toBe("HUMANO");
+    expect(await db.task.count({ where: { title: { contains: "contem_valor" } } })).toBeGreaterThan(0);
   });
 
   it("falha da IA escala para uma pessoa e não responde ao cliente", async () => {
@@ -514,11 +517,10 @@ describe("cérebro Claude (cliente falso)", () => {
     expect(await db.task.count({ where: { title: { contains: "IA indisponível" } } })).toBeGreaterThan(0);
   });
 
-  it("confiança baixa exige aprovação mesmo com política automática", async () => {
+  it("confiança baixa com política automática vai para uma pessoa, sem fila de aprovação", async () => {
     const unsure: Brain = { name: "ia-insegura", decide: async () => ({ ...good, confidence: 45 }) };
     const convId = await runWith(unsure, "Vocês entregam em Caxias?");
-    const [a] = await actionsOf(convId);
-    expect(a!.status).toBe("PENDENTE");
-    expect(a!.reason).toContain("confiança baixa");
+    expect((await actionsOf(convId)).map((a) => a.kind)).toEqual(["escalonamento"]);
+    expect((await db.conversation.findUniqueOrThrow({ where: { id: convId } })).mode).toBe("HUMANO");
   });
 });

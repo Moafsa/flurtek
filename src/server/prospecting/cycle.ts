@@ -47,14 +47,15 @@ export function isHoliday(day: string): boolean {
 
 const catalogo: TemplateUse = { name: TEMPLATE, params: [] };
 
-// Propostas que já esperavam aprovação quando o envio virou automático: saem uma por vez, com o texto atual.
+// Propostas que estavam na fila de aprovação quando o envio virou automático (ainda lá, ou já retiradas
+// dela com output.requeue): saem uma por vez, com o texto atual.
 async function releaseWaiting(now: Date): Promise<boolean> {
-  const a = await db.agentAction.findFirst({ where: { kind: KIND, status: "PENDENTE" }, orderBy: { createdAt: "asc" } });
+  const a = await db.agentAction.findFirst({ where: { kind: KIND, OR: [{ status: "PENDENTE" }, { status: "REJEITADA", output: { path: ["requeue"], equals: true } }] }, orderBy: { createdAt: "asc" } });
   if (!a) return false;
   const p = a.leadId ? await db.prospect.findFirst({ where: { leadId: a.leadId } }) : null;
   const claim = await db.agentAction.updateMany({
-    where: { id: a.id, status: "PENDENTE" },
-    data: { status: "APROVADA", decidedAt: now, draft: renderTemplate(TEMPLATE, []), output: { ...(a.output as Prisma.JsonObject), level: "AUTOMATICO", forcedBy: [], template: catalogo } },
+    where: { id: a.id, status: a.status },
+    data: { status: "APROVADA", decidedAt: now, draft: renderTemplate(TEMPLATE, []), output: { ...(a.output as Prisma.JsonObject), level: "AUTOMATICO", forcedBy: [], requeue: false, template: catalogo } },
   });
   if (claim.count === 0) return false;
   if (p) await db.prospect.update({ where: { id: p.id }, data: { processedAt: now } });
@@ -126,7 +127,6 @@ export async function runProspecting(now = new Date()): Promise<ProspectingSumma
     }
 
     const draft = renderTemplate(TEMPLATE, []);
-    // needsTemplate fica fora daqui: o texto é o modelo fixo, já aprovado, e a pessoa escolheu o modo na política.
     const { level, forcedBy } = resolveLevel({ policy, kind: "qualificacao", confidence: 80, issues: draftIssues(draft) });
     const lead = await db.$transaction(async (tx) => {
       const company = await tx.company.create({ data: { name: p.name, cnpj: p.cnpj, segment: p.segment, city: p.city, uf: p.uf, website: p.website } });

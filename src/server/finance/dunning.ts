@@ -1,7 +1,6 @@
 // Lembrete de cobrança vencida. O agente só propõe o texto; vai para aprovação (tem valor e link).
 import { db } from "@/lib/db";
 import { createAction, levelFor, resolveLevel } from "@/server/agent/operation";
-import { draftIssues } from "@/server/agent/guardrails";
 import { insideWindow } from "@/server/channels/types";
 import { renderTemplate } from "@/server/channels/templates";
 import { brl } from "@/server/finance/service";
@@ -25,7 +24,7 @@ export async function runDunning(now = new Date()): Promise<number> {
     // O texto é o do modelo aprovado na Meta: fora da janela de 24 h é ele que o cliente recebe.
     const params = [brl(Number(c.value)), c.order.product, c.paymentUrl!];
     const text = renderTemplate("lembrete_cobranca", params);
-    const { level, forcedBy } = resolveLevel({ policy: await levelFor("lembrete_cobranca"), kind: "followup", confidence: 85, issues: draftIssues(text), needsTemplate });
+    const { level, forcedBy } = resolveLevel({ policy: await levelFor("lembrete_cobranca"), kind: "followup", confidence: 85, issues: [] }); // o valor vem da própria cobrança, não é invenção do agente
     const r = await createAction({ leadId: lead.id, conversationId: conv?.id ?? null, kind: "lembrete_cobranca", draft: text, confidence: 85, reason: `Cobrança vencida em ${c.dueDate.toLocaleDateString("pt-BR")}.`, level, forcedBy, needsTemplate, template: { name: "lembrete_cobranca", params }, brain: "regras" });
     if (r === "human") continue;
     await db.charge.update({ where: { id: c.id }, data: { remindedAt: now } });

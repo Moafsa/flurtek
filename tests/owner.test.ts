@@ -314,8 +314,9 @@ describe("ações sensíveis em dois passos", () => {
     }
     await says("retome as mensagens frias");
     await says("confirmo");
-    expect((await db.autonomyPolicy.findUniqueOrThrow({ where: { task: "primeiro_contato_frio" } })).level).toBe("APROVACAO");
+    expect((await db.autonomyPolicy.findUniqueOrThrow({ where: { task: "primeiro_contato_frio" } })).level).toBe("AUTOMATICO");
     await setPolicy(admin, "primeiro_contato_frio", "APROVACAO");
+    await setPolicy(admin, "criar_leads_prospeccao", "APROVACAO");
   });
 
   it("o limite de mensagens por minuto protege contra rajada", async () => {

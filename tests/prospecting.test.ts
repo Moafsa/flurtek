@@ -230,6 +230,16 @@ describe("envio automático", () => {
     expect(depois[0]!.draft).toContain("Aqui é a Luah");
   });
 
+  it("o que foi retirado da fila de aprovação também sai pelo automático", async () => {
+    await seed(1);
+    await runProspecting(TUE_NOON);
+    const [a] = await actions();
+    await db.agentAction.update({ where: { id: a!.id }, data: { status: "REJEITADA", output: { requeue: true } } });
+    await auto();
+    expect((await runProspecting(new Date("2026-12-23T15:00:00Z"))).proposed).toBe(1);
+    expect((await actions())[0]).toMatchObject({ id: a!.id, status: "APROVADA" });
+  });
+
   it("não sai nada com o modelo em análise, com o agente pausado ou depois de falhas", async () => {
     await auto();
     await seed(1);
