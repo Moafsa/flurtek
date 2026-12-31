@@ -12,11 +12,16 @@ export const TEMPLATES = {
   lembrete_recompra: "Olá! Pelo seu ritmo de consumo, está chegando a hora de repor {{1}}. Quer que eu prepare uma cotação?",
   lembrete_cobranca: "Olá! Aqui é a Flurtek. Identificamos que a cobrança de {{1}} do seu pedido de {{2}} está em aberto. Se já pagou, desconsidere.\n\nPara pagar, use este link: {{3}}\n\nEm caso de dúvida, responda esta mensagem.",
   prospeccao_primeiro_contato: "Olá! Aqui é a Flurtek, fabricante de água desmineralizada e aditivo para radiador em Caxias do Sul (RS). Atendemos empresas com entrega programada. Posso enviar uma cotação para a empresa {{1}} ainda esta semana?",
+  prospeccao_catalogo: "Oiii! Aqui é a Luah, da Flurtek.\nVocês usam água desmineralizada aí?",
   dono_resumo_diario: "Bom dia, {{1}}! O resumo diário da Flurtek está pronto. Responda esta mensagem para receber o relatório completo.",
   dono_precisa_de_pessoa: "Atenção, {{1}}: o lead {{2}} precisa de uma pessoa da equipe. Responda esta mensagem para ver o motivo e decidir.",
   dono_aviso_financeiro: "Olá, {{1}}! Há uma novidade financeira na Flurtek, como pagamento recebido, estorno ou cobrança vencida. Responda esta mensagem para ver os detalhes.",
   dono_cliente_respondeu: "Olá, {{1}}! O lead {{2}} respondeu à sua mensagem. Responda esta mensagem para ver a conversa.",
 } as const;
+
+// Folder que vai anexado quando o modelo foi cadastrado na Meta com cabeçalho de documento.
+export const FOLDER_FILE = "Flurtek-agua-desmineralizada.pdf";
+export const folderUrl = () => `${(process.env.SITE_URL || "https://flurtek.com.br").replace(/\/$/, "")}/site/folder-flurtek.pdf`;
 
 export type TemplateName = keyof typeof TEMPLATES;
 export type TemplateUse = { name: TemplateName; params: string[] };

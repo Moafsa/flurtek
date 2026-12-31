@@ -1,0 +1,125 @@
+<!-- Folder enviado no primeiro contato de prospecção. O PDF fica em public/site/folder-flurtek.pdf.
+     Para gerar de novo depois de editar: sh scripts/build-folder.sh
+     Só entra aqui o que está no site ou no rótulo. O aditivo para radiador ainda não está à venda. -->
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Flurtek · Água desmineralizada direto da fábrica</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Sora:wght@600;700;800&display=block" rel="stylesheet">
+<style>
+@page{size:A4;margin:0}
+*{margin:0;padding:0;box-sizing:border-box}
+body{font:400 10.5pt/1.5 Inter,system-ui,sans-serif;color:#222;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+h1,h2,h3,.sora{font-family:Sora,system-ui,sans-serif;letter-spacing:-.02em;line-height:1.12}
+.page{width:210mm;height:297mm;overflow:hidden;display:flex;flex-direction:column;page-break-after:always}
+.hero{background:radial-gradient(150mm 90mm at 88% 0%,#3b4000 0,transparent 65%),#222;color:#fff;padding:13mm 15mm 11mm}
+.hero img{width:44mm;display:block;margin-bottom:9mm}
+.eyebrow{font:600 8.5pt Sora,sans-serif;letter-spacing:.18em;text-transform:uppercase;color:#cedc00}
+h1{font-size:30pt;margin:3mm 0 4mm}
+h1 em{font-style:normal;color:#cedc00}
+.hero p{font-size:12pt;color:#cfcfcf;max-width:150mm}
+.body{padding:9mm 15mm 0;flex:1}
+h2{font-size:15pt;margin-bottom:5mm}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:4mm}
+.card{border:1px solid #e3e3da;border-radius:4mm;padding:4mm 3.5mm 5mm;text-align:center;display:flex;flex-direction:column}
+.card .foto{height:48mm;display:flex;align-items:flex-end;justify-content:center;margin-bottom:3mm}
+.card img{max-width:100%;max-height:48mm}
+.card b{font:800 15pt Sora,sans-serif}
+.card strong{display:block;color:#6b7300;font-size:9pt;margin:1mm 0 1.5mm}
+.card span{font-size:8.8pt;color:#666;line-height:1.4}
+.nota{font-size:7.5pt;color:#999;margin-top:2mm;text-align:right}
+.provas{display:grid;grid-template-columns:repeat(3,1fr);gap:4mm;margin-top:6mm}
+.prova{background:#f5f6ec;border-radius:4mm;padding:4.5mm}
+.prova b{display:block;font:700 12.5pt Sora,sans-serif;margin-bottom:1mm}
+.prova span{font-size:9pt;color:#555}
+.cta{margin:auto 15mm 11mm;background:#cedc00;border-radius:5mm;padding:6mm 7mm}
+.cta b{display:block;font:700 15pt Sora,sans-serif;margin-bottom:1mm}
+.dor{display:grid;grid-template-columns:repeat(3,1fr);gap:4mm;margin-bottom:9mm}
+.dor div{border-top:2.5px solid #cedc00;padding-top:3mm}
+.dor b{display:block;font:700 11pt Sora,sans-serif;margin-bottom:1mm}
+.dor span{font-size:9.2pt;color:#555}
+table{width:100%;border-collapse:collapse;margin-bottom:9mm}
+td{padding:2.6mm 0;border-bottom:1px solid #e3e3da;font-size:9.8pt;vertical-align:top}
+td:first-child{width:48mm;font:600 10pt Sora,sans-serif}
+.passos{display:grid;grid-template-columns:repeat(3,1fr);gap:4mm;margin-bottom:8mm}
+.passos div{border:1px solid #e3e3da;border-radius:4mm;padding:4mm}
+.passos i{font:800 18pt Sora,sans-serif;font-style:normal;color:#b7c500;display:block}
+.passos b{display:block;font:700 10.5pt Sora,sans-serif;margin:1mm 0}
+.passos span{font-size:9pt;color:#555}
+.breve{display:flex;gap:5mm;align-items:center;border:1px dashed #b7c500;border-radius:4mm;padding:3mm 5mm}
+.breve img{height:24mm}
+.breve b{font:700 10.5pt Sora,sans-serif}
+.breve span{display:block;font-size:9pt;color:#555}
+footer{margin-top:auto;background:#222;color:#cfcfcf;padding:7mm 15mm;display:flex;justify-content:space-between;gap:8mm;font-size:9pt;line-height:1.6}
+footer b{display:block;color:#fff;font:700 10.5pt Sora,sans-serif}
+.topo{background:#222;color:#fff;padding:8mm 15mm;display:flex;justify-content:space-between;align-items:center}
+.topo img{width:32mm}
+.topo h2{margin:0;font-size:16pt}
+</style>
+</head>
+<body>
+
+<section class="page">
+  <div class="hero">
+    <img src="../../public/site/img/logo-flurtek.png" alt="Flurtek">
+    <div class="eyebrow">Fabricante em Caxias do Sul · RS</div>
+    <h1>Água desmineralizada<br><em>direto da fábrica.</em></h1>
+    <p>Sem minerais, sem incrustação, sem surpresa. De 1 litro ao IBC de 1.000 litros, para oficinas, frotas, indústrias e laboratórios.</p>
+  </div>
+  <div class="body">
+    <h2>Escolha o volume pelo seu consumo</h2>
+    <div class="grid">
+      <div class="card"><div class="foto"><img src="../../public/site/img/agua-1l.webp" alt="1 litro"></div><b>1 L</b><strong>Reposição</strong><span>Radiador e bateria, uso pontual.</span></div>
+      <div class="card"><div class="foto"><img src="../../public/site/img/agua-5l.webp" alt="5 litros"></div><b>5 L</b><strong>Oficina pequena</strong><span>Reposição frequente e manutenção.</span></div>
+      <div class="card"><div class="foto"><img src="../../public/site/img/agua-20l.webp" alt="20 litros"></div><b>20 L</b><strong>Compra recorrente</strong><span>Oficinas, empilhadeiras, laboratório, estética.</span></div>
+      <div class="card"><div class="foto"><img src="../../public/site/img/agua-ibc-1000l.webp" alt="IBC de 1.000 litros"></div><b>1.000 L</b><strong>IBC · Indústria</strong><span>Consumo contínuo, corte a laser, transportadoras.</span></div>
+    </div>
+    <div class="nota">Imagens ilustrativas.</div>
+    <div class="provas">
+      <div class="prova"><b>&lt; 10 µS/cm</b><span>Condutividade controlada, conforme o rótulo.</span></div>
+      <div class="prova"><b>100% purificada</b><span>Vários estágios de filtragem, isenta de sais minerais.</span></div>
+      <div class="prova"><b>Entrega própria</b><span>Programada nos grandes volumes, na região de Caxias do Sul.</span></div>
+    </div>
+  </div>
+  <div class="cta">
+    <b>Quanto você usa por mês?</b>
+    Responda a nossa conversa no WhatsApp com o volume e a cidade. A equipe prepara a sua cotação.
+  </div>
+</section>
+
+<section class="page">
+  <div class="topo"><h2>Por que trocar a água da torneira</h2><img src="../../public/site/img/logo-flurtek.png" alt="Flurtek"></div>
+  <div class="body">
+    <div class="dor">
+      <div><b>Depósitos</b><span>Os minerais se acumulam por dentro de radiadores, baterias e máquinas.</span></div>
+      <div><b>Menos troca de calor</b><span>A incrustação atrapalha o resfriamento e favorece o superaquecimento.</span></div>
+      <div><b>Vida útil menor</b><span>Depósitos e corrosão encurtam a vida do equipamento e antecipam a manutenção.</span></div>
+    </div>
+    <h2>Onde faz diferença</h2>
+    <table>
+      <tr><td>Oficinas e centros automotivos</td><td>Reposição de radiador, preparo do líquido de arrefecimento e baterias.</td></tr>
+      <tr><td>Transportadoras e frotas</td><td>Caminhões, utilitários, tratores e barcos.</td></tr>
+      <tr><td>Indústria metalmecânica</td><td>Refrigeração de máquinas de corte a laser e motores estacionários.</td></tr>
+      <tr><td>Empilhadeiras e energia</td><td>Baterias tracionárias, estacionárias e geradores.</td></tr>
+      <tr><td>Laboratórios</td><td>Preparo de soluções e enxágue de vidraria.</td></tr>
+    </table>
+    <h2>Como comprar</h2>
+    <div class="passos">
+      <div><i>1</i><b>Diga o consumo</b><span>Volume por mês e cidade de entrega.</span></div>
+      <div><i>2</i><b>Receba a cotação</b><span>Preço e condições sob medida, direto da fábrica.</span></div>
+      <div><i>3</i><b>Programe a entrega</b><span>Nos maiores volumes, com frequência combinada.</span></div>
+    </div>
+    <div class="breve">
+      <img src="../../public/site/img/aditivo-pronto-1l.webp" alt="Aditivo para radiador">
+      <div><b>Em breve: aditivo para radiador Flurtek</b><span>Pronto para usar e concentrado. Peça para ser avisado do lançamento.</span></div>
+    </div>
+  </div>
+  <footer>
+    <div><b>Flurtek · Eco-Sul</b>Rua João Batista Montanari, 433<br>São José · Caxias do Sul · RS</div>
+    <div><b>Fale com a gente</b>(54) 99126-8955<br>flurtek.com.br</div>
+  </footer>
+</section>
+
+</body>
+</html>

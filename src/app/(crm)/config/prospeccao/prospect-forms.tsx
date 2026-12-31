@@ -64,7 +64,7 @@ export function CapForm({ cap, max }: { cap: number; max: number }) {
       <label className="grid gap-1.5 text-sm font-semibold">
         Primeiros contatos por dia
         <input name="cap" type="number" min={1} max={max} defaultValue={cap} className={`${field} w-32`} />
-        <span className={hint}>O agente propõe no máximo isto por dia útil, entre 9h e 17h (Brasília). Comece baixo: a Meta mede a qualidade do número.</span>
+        <span className={hint}>No máximo isto por dia útil, entre 9h e 17h (Brasília). Comece baixo: a Meta mede a qualidade do número.</span>
       </label>
       <Feedback s={s} />
       <div>

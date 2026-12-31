@@ -76,7 +76,7 @@ describe("leitor de webhook", () => {
   });
 
   it("palavras de saída e janela de 24 h", () => {
-    for (const t of ["sair", "SAIR!", " Parar ", "pare", "Não quero mais"]) expect(isOptOut(t)).toBe(true);
+    for (const t of ["sair", "SAIR!", " Parar ", "pare", "Não quero mais", "Não tenho interesse"]) expect(isOptOut(t)).toBe(true);
     expect(isOptOut("quero sair da fila de espera mais tarde")).toBe(false);
     const now = new Date("2026-10-27T12:00:00Z");
     expect(insideWindow(new Date("2026-10-27T00:00:01Z"), now)).toBe(true);
@@ -143,6 +143,19 @@ describe("adaptador do ConextBot", () => {
     expect(bodies[1]).toEqual({ to: "5554991268955", type: "template", template: { name: "followup_cotacao_1", language: { code: "pt_BR" } } });
   });
 
+  it("anexa o folder quando o modelo tem cabeçalho de documento", async () => {
+    let body: { template?: { components?: { type: string; parameters: unknown[] }[] } } = {};
+    const a = new ConextBotAdapter("https://x", "k", async (url, init) => {
+      if (url.endsWith("/templates")) return new Response(JSON.stringify({ templates: [{ name: "prospeccao_catalogo", status: "APPROVED", language: "pt_BR", components: [{ type: "HEADER", format: "DOCUMENT" }, { type: "BODY" }] }] }), { status: 200 });
+      body = JSON.parse(init!.body as string);
+      return new Response(JSON.stringify({ messages: [{ id: "wamid.F" }] }), { status: 200 });
+    });
+    await a.templateStatuses();
+    await a.sendTemplate({ to: "5554991268955", name: "prospeccao_catalogo", params: [] });
+    expect(body.template!.components!.map((c) => c.type)).toEqual(["header"]);
+    expect(body.template!.components![0]!.parameters[0]).toMatchObject({ type: "document", document: { link: expect.stringMatching(/\/site\/folder-flurtek\.pdf$/), filename: expect.stringMatching(/\.pdf$/) } });
+  });
+
   it("lista a situação dos modelos e guarda por alguns minutos", async () => {
     let calls = 0;
     const a = new ConextBotAdapter("https://app.conext.click", "cxk_teste", async (url) => {
@@ -188,6 +201,15 @@ describe("webhook de entrada", () => {
     const conv = await db.conversation.findUniqueOrThrow({ where: { channel_externalId: { channel: "WHATSAPP", externalId: "5554939990003" } } });
     expect(conv.leadId).toBe(lead.id);
     await db.conversation.delete({ where: { id: conv.id } });
+  });
+
+  it("resposta sem o 9 cai na conversa aberta no primeiro contato", async () => {
+    const lead = await db.lead.create({ data: { title: `${PREFIX} Prospect`, contact: { create: { name: `${PREFIX} Prospect`, phone: "5554999990077", phoneKey: "5554999990077" } } } });
+    const aberta = await db.conversation.create({ data: { channel: "WHATSAPP", externalId: "5554999990077", leadId: lead.id, mode: "AGENTE" } });
+    await handleWebhook(metaMsg("555499990077", "Quero cotação"));
+    expect(await db.message.count({ where: { conversationId: aberta.id, author: "CLIENTE" } })).toBe(1);
+    expect(await db.conversation.count({ where: { externalId: "555499990077" } })).toBe(0);
+    await db.conversation.delete({ where: { id: aberta.id } });
   });
 
   it("atualiza o status de uma mensagem enviada", async () => {

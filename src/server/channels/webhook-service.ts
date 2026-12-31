@@ -1,6 +1,6 @@
 // Processa o que chega do ConextBot: guarda o bruto, cria/atualiza conversa, lead e mensagem, e trata "sair".
 import { db } from "@/lib/db";
-import { normalizePhone, samePhone } from "@/lib/phone";
+import { normalizePhone, samePhone, phoneVariants } from "@/lib/phone";
 import { writeAudit } from "@/server/audit";
 import { isOptOut } from "@/server/channels/types";
 import { parseWebhook, type InboundMessage } from "@/server/channels/inbound";
@@ -76,7 +76,8 @@ export async function handleWebhook(payload: unknown): Promise<WebhookSummary> {
 
       const { contact, lead } = await findOrCreateCustomer(msg, phoneKey);
       const conv =
-        (await db.conversation.findUnique({ where: { channel_externalId: { channel: "WHATSAPP", externalId: phoneKey } } })) ??
+        // O WhatsApp pode devolver o número sem o 9: a resposta tem de cair na mesma conversa do primeiro contato.
+        (await db.conversation.findFirst({ where: { channel: "WHATSAPP", kind: "CLIENTE", externalId: { in: phoneVariants(phoneKey) } }, orderBy: { createdAt: "asc" } })) ??
         (await db.conversation.create({ data: { channel: "WHATSAPP", externalId: phoneKey, leadId: lead.id, mode: "AGENTE" } }));
       if (!conv.leadId) await db.conversation.update({ where: { id: conv.id }, data: { leadId: lead.id } });
 

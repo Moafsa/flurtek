@@ -2,7 +2,7 @@
 // Texto: { to, type: "text", text: { body } }. Modelo: { to, type: "template", template: { name, language, components } }.
 // Modelos: GET {base}/api/v1/templates lista com a situação de cada um (APPROVED, PENDING, REJECTED, PAUSED).
 import { ChannelError, type ChannelAdapter, type OutboundTemplate, type OutboundText, type SendResult } from "@/server/channels/types";
-import { TEMPLATE_LANGUAGE, cleanParam } from "@/server/channels/templates";
+import { FOLDER_FILE, TEMPLATE_LANGUAGE, cleanParam, folderUrl } from "@/server/channels/templates";
 
 type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
 
@@ -11,6 +11,8 @@ const STATUS_CACHE_MS = 5 * 60_000;
 export class ConextBotAdapter implements ChannelAdapter {
   readonly name = "conextbot";
   private statusCache: { at: number; value: Record<string, string> } | null = null;
+  // Modelos cadastrados com cabeçalho de documento: o envio precisa levar o arquivo.
+  private withDocument = new Set<string>();
 
   constructor(
     private baseUrl: string,
@@ -23,8 +25,10 @@ export class ConextBotAdapter implements ChannelAdapter {
   }
 
   async sendTemplate({ to, name, params }: OutboundTemplate): Promise<SendResult> {
-    const components = params.length ? [{ type: "body", parameters: params.map((p) => ({ type: "text", text: cleanParam(p) })) }] : undefined;
-    return this.send({ to, type: "template", template: { name, language: { code: TEMPLATE_LANGUAGE }, ...(components ? { components } : {}) } });
+    const components: unknown[] = [];
+    if (this.withDocument.has(name)) components.push({ type: "header", parameters: [{ type: "document", document: { link: folderUrl(), filename: FOLDER_FILE } }] });
+    if (params.length) components.push({ type: "body", parameters: params.map((p) => ({ type: "text", text: cleanParam(p) })) });
+    return this.send({ to, type: "template", template: { name, language: { code: TEMPLATE_LANGUAGE }, ...(components.length ? { components } : {}) } });
   }
 
   // Guarda a lista por alguns minutos: o executor roda a cada poucos segundos.
@@ -40,12 +44,13 @@ export class ConextBotAdapter implements ChannelAdapter {
       throw new ChannelError("Sem resposta do ConextBot ao listar os modelos.", true);
     }
     if (!res.ok) throw new ChannelError(`ConextBot não listou os modelos: HTTP ${res.status}`, res.status === 429 || res.status >= 500);
-    const json = (await res.json().catch(() => ({}))) as { templates?: { name?: unknown; status?: unknown; language?: unknown }[] };
+    const json = (await res.json().catch(() => ({}))) as { templates?: { name?: unknown; status?: unknown; language?: unknown; components?: { type?: unknown; format?: unknown }[] }[] };
     const value: Record<string, string> = {};
     for (const t of json.templates ?? []) {
       if (typeof t.name !== "string" || typeof t.status !== "string") continue;
       if (typeof t.language === "string" && t.language !== TEMPLATE_LANGUAGE) continue;
       value[t.name] = t.status.toUpperCase();
+      if (t.components?.some((c) => c.type === "HEADER" && c.format === "DOCUMENT")) this.withDocument.add(t.name);
     }
     this.statusCache = { at: Date.now(), value };
     return value;

@@ -1,14 +1,14 @@
 // Prospecção ativa: planilha, Google Maps, fila e o ciclo diário que propõe o primeiro contato por modelo.
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { db } from "@/lib/db";
-import { MockAdapter } from "@/server/channels";
+import { MockAdapter, getChannel } from "@/server/channels";
 import { runExecutor } from "@/server/channels/executor";
 import { decideAction, setAgentEnabled } from "@/server/agent/service";
 import { isAgentEnabled, putSetting } from "@/server/settings";
 import { parseCsv } from "@/server/prospecting/csv";
 import { importProspects, readProspectCsv } from "@/server/prospecting/queue";
 import { PlacesError, searchPlaces } from "@/server/prospecting/places";
-import { PROSPECT_CAP_KEY, getDailyCap, runProspecting } from "@/server/prospecting/cycle";
+import { PROSPECT_CAP_KEY, getDailyCap, isHoliday, runProspecting } from "@/server/prospecting/cycle";
 import type { Actor } from "@/server/leads/rules";
 
 const PREFIX = "ZZ Prosp";
@@ -126,8 +126,8 @@ describe("ciclo diário", () => {
     expect(lead.actions).toHaveLength(1);
     const a = lead.actions[0]!;
     expect(a).toMatchObject({ kind: "primeiro_contato_prospeccao", status: "PENDENTE" });
-    expect(a.draft).toContain(`para a empresa ${p.name} ainda esta semana`);
-    expect(a.output).toMatchObject({ needsTemplate: true, template: { name: "prospeccao_primeiro_contato", params: [p.name] } });
+    expect(a.draft).toBe("Oiii! Aqui é a Luah, da Flurtek.\nVocês usam água desmineralizada aí?");
+    expect(a.output).toMatchObject({ needsTemplate: true, template: { name: "prospeccao_catalogo", params: [] } });
   });
 
   it("aprovada por uma pessoa, sai pelo modelo no WhatsApp", async () => {
@@ -140,7 +140,7 @@ describe("ciclo diário", () => {
     const r = await runExecutor({ channel: ch });
     expect(r.actionsSent).toBe(1);
     expect(ch.sent).toHaveLength(0);
-    expect(ch.sentTemplates).toEqual([{ to: PHONES[0], name: "prospeccao_primeiro_contato", params: [p.name] }]);
+    expect(ch.sentTemplates).toEqual([{ to: PHONES[0], name: "prospeccao_catalogo", params: [] }]);
   });
 
   it("respeita o teto do dia", async () => {
@@ -149,7 +149,12 @@ describe("ciclo diário", () => {
     expect((await runProspecting(TUE_NOON)).proposed).toBe(2);
     expect((await runProspecting(TUE_NOON)).proposed).toBe(0);
     expect(await db.prospect.count({ where: { name: { startsWith: PREFIX }, status: "PENDENTE" } })).toBe(1);
-    expect((await runProspecting(new Date("2026-12-23T15:00:00Z"))).proposed).toBe(1); // no dia seguinte volta
+    // Com aprovação não acumula: no dia seguinte só entra outra quando uma das que esperam for decidida.
+    const amanha = new Date("2026-12-23T15:00:00Z");
+    expect((await runProspecting(amanha)).proposed).toBe(0);
+    const um = await db.agentAction.findFirstOrThrow({ where: { kind: "primeiro_contato_prospeccao", status: "PENDENTE" } });
+    await decideAction(comercial, um.id, "REJEITAR");
+    expect((await runProspecting(amanha)).proposed).toBe(1);
   });
 
   it("descarta fixo, quem já é contato e empresa já cadastrada, sem criar lead", async () => {
@@ -182,5 +187,74 @@ describe("ciclo diário", () => {
     expect(await getDailyCap()).toBe(1);
     await putSetting(PROSPECT_CAP_KEY, "abc");
     expect(await getDailyCap()).toBe(10);
+  });
+});
+
+describe("envio automático", () => {
+  const actions = () => db.agentAction.findMany({ where: { kind: "primeiro_contato_prospeccao", lead: { title: { startsWith: PREFIX } } }, orderBy: { createdAt: "asc" } });
+  const auto = () => db.autonomyPolicy.update({ where: { task: "criar_leads_prospeccao" }, data: { level: "AUTOMATICO" } });
+  const after = (min: number) => new Date(TUE_NOON.getTime() + min * 60_000);
+
+  beforeEach(async () => {
+    if (!(await isAgentEnabled())) await setAgentEnabled(admin, true);
+  });
+
+  it("aprova sozinho, um por vez, espaçado ao longo do dia", async () => {
+    await auto();
+    await seed(1);
+    await seed(2);
+    expect((await runProspecting(TUE_NOON)).proposed).toBe(1);
+    const [a] = await actions();
+    expect(a).toMatchObject({ status: "APROVADA" });
+    expect(a!.draft).toContain("Aqui é a Luah");
+    // Enquanto o anterior não sai, não entra outro.
+    expect((await runProspecting(after(60))).proposed).toBe(0);
+    const ch = new MockAdapter();
+    expect((await runExecutor({ channel: ch })).actionsSent).toBe(1);
+    expect(ch.sentTemplates).toEqual([{ to: PHONES[0], name: "prospeccao_catalogo", params: [] }]);
+    expect((await runProspecting(after(5))).proposed).toBe(0); // cedo demais: 10 por dia dá um a cada 48 min
+    expect((await runProspecting(after(49))).proposed).toBe(1);
+  });
+
+  it("o que esperava aprovação sai primeiro, com o texto atual", async () => {
+    await seed(1);
+    await runProspecting(TUE_NOON);
+    const [antes] = await actions();
+    await db.agentAction.update({ where: { id: antes!.id }, data: { draft: "texto antigo" } });
+    await seed(2);
+    await auto();
+    expect((await runProspecting(new Date("2026-12-23T15:00:00Z"))).proposed).toBe(1);
+    const depois = await actions();
+    expect(depois).toHaveLength(1);
+    expect(depois[0]).toMatchObject({ id: antes!.id, status: "APROVADA" });
+    expect(depois[0]!.draft).toContain("Aqui é a Luah");
+  });
+
+  it("não sai nada com o modelo em análise, com o agente pausado ou depois de falhas", async () => {
+    await auto();
+    await seed(1);
+    const ch = getChannel() as MockAdapter;
+    ch.statuses.prospeccao_catalogo = "PENDING";
+    expect((await runProspecting(TUE_NOON)).proposed).toBe(0);
+    ch.statuses.prospeccao_catalogo = "APPROVED";
+
+    await setAgentEnabled(admin, false);
+    expect((await runProspecting(TUE_NOON)).proposed).toBe(0);
+    await setAgentEnabled(admin, true);
+
+    await seed(2);
+    const lead = await db.lead.create({ data: { title: `${PREFIX} falha` } });
+    for (let i = 0; i < 3; i++) {
+      await db.agentAction.create({ data: { leadId: lead.id, tool: "agente_operacao", kind: "primeiro_contato_prospeccao", status: "FALHOU", decidedAt: TUE_NOON } });
+    }
+    expect((await runProspecting(TUE_NOON)).proposed).toBe(0);
+  });
+
+  it("não escreve em feriado", async () => {
+    await auto();
+    await seed(1);
+    expect((await runProspecting(new Date("2027-01-01T15:00:00Z"))).proposed).toBe(0); // sexta, Ano Novo
+    for (const d of ["2027-01-01", "2027-02-09", "2027-03-26", "2027-05-27", "2027-09-20"]) expect(isHoliday(d), d).toBe(true);
+    for (const d of ["2026-12-22", "2026-12-31", "2027-02-11"]) expect(isHoliday(d), d).toBe(false);
   });
 });

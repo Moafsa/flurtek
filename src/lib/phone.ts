@@ -17,6 +17,13 @@ export function samePhone(a: string | null, b: string | null): boolean {
   return strip9(a) === strip9(b);
 }
 
+// O mesmo celular com e sem o 9.
+export function phoneVariants(key: string): string[] {
+  if (key.length === 13 && key[4] === "9") return [key, key.slice(0, 4) + key.slice(5)];
+  if (key.length === 12) return [key, key.slice(0, 4) + "9" + key.slice(4)];
+  return [key];
+}
+
 export function maskPhone(key: string): string {
   return key.length > 6 ? `${key.slice(0, 4)}…${key.slice(-4)}` : "…";
 }

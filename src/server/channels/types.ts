@@ -28,7 +28,7 @@ export function insideWindow(lastInboundAt: Date | null | undefined, now = new D
   return Boolean(lastInboundAt) && now.getTime() - lastInboundAt!.getTime() < WINDOW_MS;
 }
 
-const STOP_WORDS = new Set(["sair", "parar", "pare", "stop", "cancelar", "descadastrar", "remover", "nao quero mais"]);
+const STOP_WORDS = new Set(["sair", "parar", "pare", "stop", "cancelar", "descadastrar", "remover", "nao quero mais", "nao tenho interesse"]);
 
 export function isOptOut(text: string): boolean {
   const t = text

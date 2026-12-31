@@ -10,7 +10,7 @@ import { CapForm, ClearQueueForm, CsvForm, PlacesForm, ReceitaForm } from "./pro
 export const metadata: Metadata = { title: "Prospecção" };
 export const dynamic = "force-dynamic";
 
-const STATUS = { PENDENTE: "na fila", CONTATADO: "contato proposto", DESCARTADO: "descartada" } as const;
+const STATUS = { PENDENTE: "na fila", CONTATADO: "em contato", DESCARTADO: "descartada" } as const;
 
 export default async function ProspeccaoPage() {
   await requirePermission("agent:configure");
@@ -28,13 +28,14 @@ export default async function ProspeccaoPage() {
       <div>
         <h1 className="font-display text-2xl font-bold tracking-tight">Prospecção</h1>
         <p className="mt-1 text-sm text-muted">
-          O agente pega empresas desta fila, cria o lead e propõe o primeiro contato por WhatsApp com um modelo aprovado pela Meta. Nada sai sem a sua aprovação em Agente IA.
+          O agente pega empresas desta fila, cria o lead e faz o primeiro contato por WhatsApp com um modelo aprovado pela Meta.{" "}
+          {policy === "AUTOMATICO" ? "O envio é automático." : "Nada sai sem a sua aprovação em Agente IA."}
         </p>
       </div>
 
       <section className="rounded-2xl border border-line bg-card p-4 text-sm" aria-label="Situação">
         <p>
-          <b>Na fila:</b> {n("PENDENTE")} · <b>Contato proposto:</b> {n("CONTATADO")} · <b>Descartadas:</b> {n("DESCARTADO")}
+          <b>Na fila:</b> {n("PENDENTE")} · <b>Em contato:</b> {n("CONTATADO")} · <b>Descartadas:</b> {n("DESCARTADO")}
         </p>
         {policy === "HUMANO" ? <p className="mt-1 text-warn">Prospecção pausada: as mensagens frias estão só com pessoas. Para voltar, mande RETOMAR MENSAGENS FRIAS ao agente.</p> : null}
         {n("PENDENTE") > 0 ? <ClearQueueForm pendingCount={n("PENDENTE")} /> : null}
